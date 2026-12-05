@@ -17,7 +17,7 @@
                                     </div>
                                     <div>
                                         <h5 class="mb-0">Submit a Service Request</h5>
-                                        <small style="opacity:0.75">Fill in the details below and your selected approver will be
+                                        <small style="opacity:0.75">Fill in the details below and the approver will be
                                             notified for approval
                                         </small>
                                     </div>
@@ -29,34 +29,53 @@
                                 <style>
                                     .searchable-select { position: relative; }
                                     .searchable-select-dropdown {
-                                    display: none;
-                                    position: absolute;
-                                    top: 100%;
-                                    left: 0;
-                                    right: 0;
-                                    z-index: 1000;
-                                    max-height: 220px;
-                                    overflow-y: auto;
-                                    background: #fff;
-                                    border: 1px solid #ced4da;
-                                    border-top: none;
-                                    border-radius: 0 0 .375rem .375rem;
-                                    box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+                                    display: none; position: absolute; top: 100%; left: 0; right: 0;
+                                    z-index: 1060; max-height: 260px; overflow-y: auto; background: #fff;
+                                    border: 1px solid #ced4da; border-top: none;
+                                    border-radius: 0 0 .375rem .375rem; box-shadow: 0 4px 10px rgba(0,0,0,0.08);
                                     }
-                                    .searchable-select-item {
-                                    padding: 6px 12px;
-                                    cursor: pointer;
-                                    font-size: 14px;
-                                    }
-                                    .searchable-select-item:hover,
-                                    .searchable-select-item.active {
-                                    background: #f0f4ff;
-                                    }
-                                    .searchable-select-empty {
-                                    padding: 6px 12px;
-                                    font-size: 13px;
-                                    }
+                                    .searchable-select-item { padding: 6px 12px; cursor: pointer; font-size: 14px; }
+                                    .searchable-select-item:hover, .searchable-select-item.active { background: #f0f4ff; }
+                                    .searchable-select-empty { padding: 6px 12px; font-size: 13px; }
+                                    .sr-section-title { font-size:11px; letter-spacing:1px; }
+                                    /* overflow must stay visible: the search dropdowns open below the card */
+                                    .loc-card { border: 1px solid #e3e6f0; border-radius: 10px; overflow: visible; position: relative; }
+                                    .loc-card.open { z-index: 2; }
+                                    .loc-card + .loc-card { margin-top: 12px; }
+                                    .loc-card-header { cursor: pointer; background: #f8f9fc; padding: 12px 16px;
+                                    display: flex; align-items: center; user-select: none; border-radius: 10px; }
+                                    .loc-card.open .loc-card-header { border-radius: 10px 10px 0 0; }
+                                    .loc-card.open .loc-card-header { background: #eef1ff; border-bottom: 1px solid #e3e6f0; }
+                                    .loc-card .loc-chevron { transition: transform .15s; margin-left: auto; }
+                                    .loc-card.open .loc-chevron { transform: rotate(180deg); }
+                                    .loc-card-body { display: none; padding: 16px; }
+                                    .loc-card.open .loc-card-body { display: block; }
+                                    .loc-radio { width: 16px; height: 16px; border: 2px solid #adb5bd; border-radius: 50%;
+                                    margin-right: 10px; flex-shrink: 0; }
+                                    .loc-card.open .loc-radio { border-color: #3b5bdb; background: radial-gradient(#3b5bdb 45%, transparent 50%); }
+                                    .unit-asset-item { display: flex; align-items: flex-start; gap: 12px; cursor: pointer;
+                                    padding: 10px 12px; border: 1px solid #eef0f4; border-radius: 8px; margin-bottom: 6px; }
+                                    .unit-asset-item:hover { background: #f8f9ff; }
+                                    .unit-asset-item.selected { background: #eef1ff; border-color: #3b5bdb; }
+                                    .unit-asset-item input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; cursor: pointer; }
+                                    .beneficiary-card { background: #f8f9ff; border: 1px solid #e0e4ff; border-radius: 10px; }
                                 </style>
+
+                                <!-- Tabs: For Myself / For Someone Else -->
+                                <ul class="nav nav-pills mb-4" t-if="can_raise_for_others">
+                                    <li class="nav-item">
+                                        <a t-attf-class="nav-link #{'active' if mode == 'self' else ''}"
+                                           href="/my/tickets/new">
+                                            <i class="fa fa-user me-1"/>For Myself
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a t-attf-class="nav-link #{'active' if mode == 'other' else ''}"
+                                           href="/my/tickets/new?mode=other">
+                                            <i class="fa fa-users me-1"/>For Someone Else
+                                        </a>
+                                    </li>
+                                </ul>
 
                                 <!-- Errors -->
                                 <t t-if="error_message">
@@ -71,143 +90,263 @@
                                 </t>
 
                                 <form action="/my/tickets/new" method="post" id="portal_ticket_form">
-                                    <input type="hidden" name="csrf_token"
-                                           t-att-value="request.csrf_token()"/>
+                                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                    <input type="hidden" name="mode" id="sr_mode" t-att-value="mode"/>
 
-                                    <!-- ── SECTION: Organisation (locked, auto-filled) ── -->
-                                    <div class="border-bottom pb-2 mb-3">
-                                        <h6 class="text-uppercase text-muted fw-bold"
-                                            style="font-size:11px;letter-spacing:1px">
-                                            <i class="fa fa-building me-1"/>Organisation
-                                        </h6>
-                                    </div>
-
-                                    <div class="row mb-4">
-                                        <div class="col-md-6 mb-3 mb-md-0">
-                                            <label class="form-label fw-bold">Company</label>
-                                            <input type="text" class="form-control" disabled="disabled"
-                                                   t-att-value="display_company_name or ''"/>
-                                            <!-- Server always recomputes this from the logged-in user; hidden field kept only for UX round-trip -->
-                                            <input type="hidden" name="company_id"
-                                                   t-att-value="user_company.id if user_company else ''"/>
+                                    <!-- ═════ SECTION: Requested For (other mode) ═════ -->
+                                    <t t-if="mode == 'other'">
+                                        <div class="border-bottom pb-2 mb-3">
+                                            <h6 class="text-uppercase text-muted fw-bold sr-section-title">
+                                                <i class="fa fa-user-plus me-1"/>Requested For
+                                            </h6>
                                         </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-bold">Department</label>
-                                            <input type="text" class="form-control" disabled="disabled"
-                                                   t-att-value="user_department.name if user_department else '—'"/>
-                                            <input type="hidden" name="department_id"
-                                                   t-att-value="user_department.id if user_department else ''"/>
-                                             <input type="text" class="form-control" disabled="disabled"
-                                                   t-att-value="display_department_name or '—'"/>
+                                        <input type="hidden" name="beneficiary_id" id="beneficiary_id"
+                                               t-att-value="beneficiary.id if beneficiary else ''"/>
+                                        <div class="row g-2 align-items-end mb-3">
+                                            <div class="col-md-5">
+                                                <label class="form-label fw-bold" for="other_company_id">Company</label>
+                                                <select id="other_company_id" name="other_company_id"
+                                                        t-att-class="'form-select is-invalid' if error.get('beneficiary') else 'form-select'">
+                                                    <option value="">Select company…</option>
+                                                    <t t-foreach="portal_companies" t-as="pc">
+                                                        <option t-att-value="pc.id"
+                                                                t-att-selected="str(post.get('other_company_id', '')) == str(pc.id) or (not post.get('other_company_id') and beneficiary and beneficiary.portal_company_id == pc)">
+                                                            <t t-out="pc.display_name"/>
+                                                        </option>
+                                                    </t>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <label class="form-label fw-bold" for="other_employee_code">Employee Code</label>
+                                                <input type="text" id="other_employee_code" name="other_employee_code"
+                                                       autocapitalize="characters" placeholder="e.g. 78723 or AA78723"
+                                                       t-att-class="'form-control is-invalid' if error.get('beneficiary') else 'form-control'"
+                                                       t-att-value="post.get('other_employee_code') or (beneficiary.employee_code if beneficiary else '')"/>
+                                            </div>
+                                            <div class="col-md-3 d-grid">
+                                                <button type="button" class="btn btn-outline-primary" id="btn_lookup_employee">
+                                                    <i class="fa fa-search me-1"/>Fetch Details
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
+                                        <div id="beneficiary_error" class="alert alert-warning py-2" style="display:none"/>
+                                        <div id="beneficiary_card" class="beneficiary-card p-3 mb-4"
+                                             t-att-style="'' if beneficiary else 'display:none'">
+                                            <div class="d-flex align-items-start">
+                                                <div class="rounded-circle d-flex align-items-center justify-content-center me-3 flex-shrink-0"
+                                                     style="width:44px;height:44px;background:#e0e4ff;color:#3b5bdb">
+                                                    <i class="fa fa-user fa-lg"/>
+                                                </div>
+                                                <div class="flex-grow-1">
+                                                    <div class="fw-bold" id="ben_name" t-out="beneficiary_info.get('name', '')"/>
+                                                    <div class="small text-muted">
+                                                        <span id="ben_code" t-out="beneficiary_info.get('code', '')"/> ·
+                                                        <span id="ben_company" t-out="beneficiary_info.get('company', '')"/>
+                                                    </div>
+                                                    <div class="row small mt-2">
+                                                        <div class="col-sm-6 mb-1"><strong>Department:</strong>
+                                                            <span id="ben_department" t-out="beneficiary_info.get('department', '—')"/></div>
+                                                        <div class="col-sm-6 mb-1"><strong>Designation:</strong>
+                                                            <span id="ben_designation" t-out="beneficiary_info.get('designation') or '—'"/></div>
+                                                        <div class="col-sm-6 mb-1"><strong>Line Manager:</strong>
+                                                            <span id="ben_manager" t-out="beneficiary_info.get('manager') or '—'"/></div>
+                                                        <div class="col-sm-6 mb-1"><strong>Head of Department:</strong>
+                                                            <span id="ben_hod" t-out="beneficiary_info.get('hod') or '—'"/></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <p class="small text-muted mb-4">
+                                            <i class="fa fa-info-circle me-1"/>Submitted by
+                                            <strong t-out="employee.name"/> — you will both receive updates.
+                                        </p>
+                                    </t>
 
-                                    <!-- ── SECTION: Location ── -->
+                                    <!-- ═════ SECTION: Organisation (self mode) ═════ -->
+                                    <t t-else="">
+                                        <div class="border-bottom pb-2 mb-3">
+                                            <h6 class="text-uppercase text-muted fw-bold sr-section-title">
+                                                <i class="fa fa-building me-1"/>Organisation
+                                            </h6>
+                                        </div>
+                                        <div class="row mb-4">
+                                            <div class="col-md-6 mb-3 mb-md-0">
+                                                <label class="form-label fw-bold">Company</label>
+                                                <input type="text" class="form-control" disabled="disabled"
+                                                       t-att-value="display_company_name or ''"/>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label fw-bold">Department</label>
+                                                <input type="text" class="form-control" disabled="disabled"
+                                                       t-att-value="display_department_name or '—'"/>
+                                            </div>
+                                        </div>
+                                    </t>
+
+                                    <!-- ═════ SECTION: Location ═════ -->
                                     <div class="border-bottom pb-2 mb-3">
-                                        <h6 class="text-uppercase text-muted fw-bold"
-                                            style="font-size:11px;letter-spacing:1px">
+                                        <h6 class="text-uppercase text-muted fw-bold sr-section-title">
                                             <i class="fa fa-map-marker me-1"/>Location
                                         </h6>
                                     </div>
+                                    <input type="hidden" name="location_type" id="location_type" t-att-value="location_type"/>
 
-                                    <!-- Cascading location levels: Location > Building / Area > Room / Section ...
-                                         Level 1 is rendered here; deeper levels are added by JS when the
-                                         chosen location has children. Leave a level empty to cover
-                                         everything under the level above it. -->
-                                    <input type="hidden" name="location_id" id="location_id"
-                                           t-att-value="post.get('location_id', '') if post else ''"/>
-                                    <input type="hidden" name="sublocation_id" id="sublocation_id"
-                                           t-att-value="post.get('sublocation_id', '') if post else ''"/>
-                                    <div class="row" id="location_levels"
-                                         t-att-data-initial-path="initial_location_path or ''">
-                                        <div class="col-md-4 mb-3" data-level="0">
-                                            <label class="form-label fw-bold" for="loc_level_0">Location</label>
-                                            <select id="loc_level_0" class="form-select loc-level" data-level="0">
-                                                <option value="">— All Locations —</option>
-                                                <t t-foreach="locations" t-as="loc">
-                                                    <option t-att-value="loc.id"
-                                                            t-att-data-has-children="'1' if loc.child_ids else ''">
-                                                        <t t-out="loc.name"/>
-                                                    </option>
-                                                </t>
-                                            </select>
+                                    <div t-if="not show_asset_section and restricted_units" class="alert alert-info py-2 small">
+                                        <i class="fa fa-home me-1"/>
+                                        Requests can be raised for your accommodation:
+                                        <strong t-out="', '.join(restricted_units.mapped('name'))"/>
+                                    </div>
+
+                                    <div class="mb-4" id="location_cards">
+
+                                        <!-- ── Asset Location ── -->
+                                        <div t-if="show_asset_section"
+                                             t-attf-class="loc-card #{'open' if location_type == 'asset' else ''}"
+                                             data-type="asset">
+                                            <div class="loc-card-header">
+                                                <span class="loc-radio"/>
+                                                <i class="fa fa-industry me-2 text-muted"/>
+                                                <span>
+                                                    <span class="fw-bold">Asset Location</span>
+                                                    <small class="text-muted d-block">Showrooms, offices, workshops and their equipment</small>
+                                                </span>
+                                                <i class="fa fa-chevron-down loc-chevron"/>
+                                            </div>
+                                            <div class="loc-card-body">
+                                                <input type="hidden" name="location_id" id="location_id"
+                                                       t-att-value="post.get('location_id', '')"/>
+                                                <input type="hidden" name="sublocation_id" id="sublocation_id"
+                                                       t-att-value="post.get('sublocation_id', '')"/>
+                                                <div class="row" id="location_levels"
+                                                     t-att-data-initial-path="initial_location_path or ''">
+                                                    <div class="col-md-4 mb-3" data-level="0">
+                                                        <label class="form-label fw-bold" for="loc_level_0">Location</label>
+                                                        <select id="loc_level_0" class="form-select loc-level" data-level="0">
+                                                            <option value="">— All Locations —</option>
+                                                            <t t-foreach="locations" t-as="loc">
+                                                                <option t-att-value="loc.id"
+                                                                        t-att-data-has-children="'1' if loc.child_ids else ''">
+                                                                    <t t-out="loc.name"/>
+                                                                </option>
+                                                            </t>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div class="row mb-2">
+                                                    <div class="col-md-8">
+                                                        <label class="form-label fw-bold" for="asset_id">Equipment / Asset
+                                                            <span class="text-muted fw-normal">(optional)</span></label>
+                                                        <select name="asset_id" id="asset_id"
+                                                                t-att-class="'form-select is-invalid' if error.get('asset_id') else 'form-select'">
+                                                            <option value="">— Select Equipment —</option>
+                                                            <t t-foreach="assets" t-as="asset">
+                                                                <option t-att-value="asset.id"
+                                                                        t-att-data-location-id="asset.location_id.id or ''"
+                                                                        t-att-data-location-name="asset.location_id.name or ''"
+                                                                        t-att-data-location-path="asset_location_paths.get(asset.id, '')"
+                                                                        t-att-selected="str(post.get('asset_id', '')) == str(asset.id)">
+                                                                    <t t-out="asset.name"/>
+                                                                </option>
+                                                            </t>
+                                                        </select>
+                                                        <div class="form-text text-muted">
+                                                            <i class="fa fa-info-circle me-1"/>
+                                                            Pick a location to narrow this list, or pick the equipment first to fill in its location.
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div id="asset_location_row" class="alert alert-info py-2 mb-0 small" style="display:none">
+                                                    <i class="fa fa-map-marker me-1"/><strong>Asset Location:</strong>
+                                                    <span id="asset_location_display" class="ms-1">—</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- ── Property Location ── -->
+                                        <div t-attf-class="loc-card #{'open' if location_type == 'property' else ''}"
+                                             data-type="property">
+                                            <div class="loc-card-header">
+                                                <span class="loc-radio"/>
+                                                <i class="fa fa-home me-2 text-muted"/>
+                                                <span>
+                                                    <span class="fw-bold">Property Location</span>
+                                                    <small class="text-muted d-block">Compounds, buildings, flats and villas</small>
+                                                </span>
+                                                <i class="fa fa-chevron-down loc-chevron"/>
+                                            </div>
+                                            <div class="loc-card-body">
+                                                <input type="hidden" name="property_id" id="property_id"
+                                                       t-att-value="post.get('property_id', '')"/>
+                                                <div class="row" id="property_levels"
+                                                     t-att-data-initial-path="initial_property_path or ''"
+                                                     t-att-data-initial-assets="selected_property_asset_ids or ''">
+                                                    <div class="col-md-4 mb-3">
+                                                        <label class="form-label fw-bold" for="prop_compound">Compound</label>
+                                                        <select id="prop_compound" class="form-select">
+                                                            <option value="">— Select Compound —</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-4 mb-3" id="prop_building_col" style="display:none">
+                                                        <label class="form-label fw-bold" for="prop_building">Building</label>
+                                                        <select id="prop_building" class="form-select">
+                                                            <option value="">— Select Building —</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-4 mb-3" id="prop_unit_col" style="display:none">
+                                                        <label class="form-label fw-bold" for="prop_unit">Unit / Flat
+                                                            <span class="text-danger">*</span></label>
+                                                        <select id="prop_unit"
+                                                                t-att-class="'form-select is-invalid' if error.get('property_id') else 'form-select'">
+                                                            <option value="">— Select Unit —</option>
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div id="prop_empty" class="alert alert-light border small mb-0" style="display:none">
+                                                    <i class="fa fa-info-circle me-1"/>
+                                                    <t t-if="mode == 'other'">No accommodation is linked to this employee.</t>
+                                                    <t t-else="">No accommodation is linked to you. If you live in company accommodation, please contact the Property team.</t>
+                                                </div>
+                                                <div id="unit_assets_wrap" style="display:none">
+                                                    <label class="form-label fw-bold mb-1">
+                                                        Which items need attention?
+                                                        <span class="text-muted fw-normal">(optional — tick all that apply)</span>
+                                                    </label>
+                                                    <input type="text" id="unit_asset_filter" class="form-control form-control-sm mb-2"
+                                                           placeholder="Filter items… e.g. AC, water heater"/>
+                                                    <div id="unit_asset_list" class="unit-asset-list"
+                                                         style="max-height:260px;overflow-y:auto"/>
+                                                </div>
+                                                <div id="unit_assets_empty" class="small text-muted" style="display:none">
+                                                    <i class="fa fa-info-circle me-1"/>No items are registered for this unit — describe the issue below.
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div class="row mb-3">
+
+                                    <div class="row mb-4">
                                         <div class="col-md-8">
                                             <label class="form-label fw-bold" for="building">
                                                 Exact spot / Room no. <span class="text-muted fw-normal">(optional)</span>
                                             </label>
-                                            <input type="text" name="building" id="building"
-                                                   class="form-control"
-                                                   t-att-value="post.get('building', '') if post else ''"
-                                                   placeholder="e.g. Room 101, near the main entrance, 2nd floor"/>
+                                            <input type="text" name="building" id="building" class="form-control"
+                                                   t-att-value="post.get('building', '')"
+                                                   placeholder="e.g. Master bedroom, kitchen, 2nd floor near the lift"/>
                                         </div>
                                     </div>
 
-                                    <!-- Asset location auto-fill banner -->
-                                    <div class="row mb-4" id="asset_location_row" style="display:none">
-                                        <div class="col-12">
-                                            <div class="alert alert-info py-2 mb-0 d-flex align-items-center">
-                                                <i class="fa fa-map-marker me-2"/>
-                                                <span>
-                                                    <strong>Asset Location:</strong>
-                                                    <span id="asset_location_display" class="ms-1">—</span>
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- ── SECTION: Equipment ── -->
+                                    <!-- ═════ SECTION: Request Details ═════ -->
                                     <div class="border-bottom pb-2 mb-3">
-                                        <h6 class="text-uppercase text-muted fw-bold"
-                                            style="font-size:11px;letter-spacing:1px">
-                                            <i class="fa fa-cog me-1"/>Equipment
-                                        </h6>
-                                    </div>
-
-                                    <div class="row mb-4">
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-bold" for="asset_id">Equipment / Asset</label>
-                                            <select name="asset_id" id="asset_id"
-                                                    class="form-select"
-                                                    onchange="onAssetChange(this.value)">
-                                                <option value="">— Select Equipment —</option>
-                                                <t t-foreach="assets" t-as="asset">
-                                                    <option t-att-value="asset.id"
-                                                            t-att-data-location-id="asset.location_id.id or ''"
-                                                            t-att-data-location-name="asset.location_id.name or ''"
-                                                            t-att-data-location-path="asset_location_paths.get(asset.id, '')"
-                                                            t-att-selected="str(post.get('asset_id','')) == str(asset.id) if post else ''">
-                                                        <t t-out="asset.name"/>
-                                                    </option>
-                                                </t>
-                                            </select>
-                                            <div class="form-text text-muted">
-                                                <i class="fa fa-info-circle me-1"/>
-                                                Pick a location to narrow this list, or pick the equipment first to fill in its location.
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- ── SECTION: Request Details ── -->
-                                    <div class="border-bottom pb-2 mb-3">
-                                        <h6 class="text-uppercase text-muted fw-bold"
-                                            style="font-size:11px;letter-spacing:1px">
+                                        <h6 class="text-uppercase text-muted fw-bold sr-section-title">
                                             <i class="fa fa-info-circle me-1"/>Request Details
                                         </h6>
                                     </div>
 
-                                    <!-- Subject + Priority on same row -->
                                     <div class="row mb-3">
                                         <div class="col-md-9 mb-3 mb-md-0">
-                                            <label class="form-label fw-bold" for="name">
-                                                Subject
-                                                <span class="text-danger">*</span>
-                                            </label>
+                                            <label class="form-label fw-bold" for="name">Subject <span class="text-danger">*</span></label>
                                             <input type="text" name="name" id="name"
                                                    t-att-class="'form-control is-invalid' if error.get('name') else 'form-control'"
-                                                   t-att-value="post.get('name', '') if post else ''"
+                                                   t-att-value="post.get('name', '')"
                                                    placeholder="Brief description of the issue"/>
                                         </div>
                                         <div class="col-md-3">
@@ -215,32 +354,25 @@
                                             <div class="d-flex align-items-center" style="height:38px">
                                                 <div class="portal-priority-stars d-flex gap-1">
                                                     <input type="hidden" name="priority" id="priority_value"
-                                                           t-att-value="post.get('priority','0') if post else '0'"/>
-                                                    <i class="fa fa-star portal-star fa-lg"
-                                                       data-val="1" style="cursor:pointer;color:#dee2e6"/>
-                                                    <i class="fa fa-star portal-star fa-lg"
-                                                       data-val="2" style="cursor:pointer;color:#dee2e6"/>
-                                                    <i class="fa fa-star portal-star fa-lg"
-                                                       data-val="3" style="cursor:pointer;color:#dee2e6"/>
+                                                           t-att-value="post.get('priority', '0')"/>
+                                                    <i class="fa fa-star portal-star fa-lg" data-val="1" style="cursor:pointer;color:#dee2e6"/>
+                                                    <i class="fa fa-star portal-star fa-lg" data-val="2" style="cursor:pointer;color:#dee2e6"/>
+                                                    <i class="fa fa-star portal-star fa-lg" data-val="3" style="cursor:pointer;color:#dee2e6"/>
                                                 </div>
                                             </div>
                                             <small class="text-muted" id="priority_label">Normal</small>
                                         </div>
                                     </div>
 
-                                    <!-- Job Category -->
                                     <div class="row mb-3">
                                         <div class="col-md-6 mb-3 mb-md-0">
-                                            <label class="form-label fw-bold" for="job_category_id">
-                                                Job Category
-                                                <span class="text-danger">*</span>
-                                            </label>
+                                            <label class="form-label fw-bold" for="job_category_id">Job Category <span class="text-danger">*</span></label>
                                             <select name="job_category_id" id="job_category_id"
                                                     t-att-class="'form-select is-invalid' if error.get('job_category_id') else 'form-select'">
                                                 <option value="">— Select Category —</option>
                                                 <t t-foreach="job_categories" t-as="cat">
                                                     <option t-att-value="cat.id"
-                                                            t-att-selected="str(post.get('job_category_id','')) == str(cat.id) if post else ''">
+                                                            t-att-selected="str(post.get('job_category_id', '')) == str(cat.id)">
                                                         <t t-out="cat.name"/>
                                                     </option>
                                                 </t>
@@ -248,75 +380,58 @@
                                         </div>
                                     </div>
 
-                                    <!-- Description -->
                                     <div class="row mb-4">
                                         <div class="col-12">
-                                            <label class="form-label fw-bold" for="description">
-                                                Description
-                                                <span class="text-danger">*</span>
-                                            </label>
+                                            <label class="form-label fw-bold" for="description">Description <span class="text-danger">*</span></label>
                                             <textarea name="description" id="description" rows="4"
                                                       t-att-class="'form-control is-invalid' if error.get('description') else 'form-control'"
-                                                      placeholder="Describe the issue — when it started, how often it occurs, any error messages, etc.">
-                                                <t t-out="post.get('description','') if post else ''"/>
-                                            </textarea>
+                                                      placeholder="Describe the issue — when it started, how often it occurs, any error messages, etc."><t t-out="post.get('description', '')"/></textarea>
                                         </div>
                                     </div>
 
-                                    <!-- ── SECTION: Approval ── -->
+                                    <!-- ═════ SECTION: Approval ═════ -->
                                     <div class="border-bottom pb-2 mb-3">
-                                        <h6 class="text-uppercase text-muted fw-bold"
-                                            style="font-size:11px;letter-spacing:1px">
+                                        <h6 class="text-uppercase text-muted fw-bold sr-section-title">
                                             <i class="fa fa-user-check me-1"/>Approval
                                         </h6>
                                     </div>
-
                                     <div class="row mb-4">
-                                        <t t-if="approvers">
-                                            <div class="col-md-8">
-                                                <label class="form-label fw-bold" for="portal_approver_id">
-                                                    Approver
-                                                    <span class="text-danger">*</span>
-                                                </label>
-                                                <select name="portal_approver_id" id="portal_approver_id"
-                                                        t-att-class="'form-select is-invalid' if error.get('portal_approver_id') else 'form-select'">
-                                                    <option value="">— Select Approver —</option>
-                                                    <t t-foreach="approvers" t-as="appr">
-                                                        <option t-att-value="appr.id"
-                                                                t-att-selected="selected_approver_id == str(appr.id)">
-                                                            <t t-out="appr.display_name"/>
-                                                        </option>
-                                                    </t>
-                                                </select>
-                                                <div class="form-text text-muted">
-                                                    <i class="fa fa-info-circle me-1"/>
-                                                    Search by name, employee code, department name or department code.
-                                                    Your request is emailed to this person for approval.
-                                                </div>
+                                        <div class="col-md-8" id="approver_col" t-att-style="'' if approvers else 'display:none'">
+                                            <label class="form-label fw-bold" for="portal_approver_id">
+                                                Approver (Head of Department) <span class="text-danger">*</span>
+                                            </label>
+                                            <select name="portal_approver_id" id="portal_approver_id"
+                                                    t-att-class="'form-select is-invalid' if error.get('portal_approver_id') else 'form-select'">
+                                                <option value="">— Select Approver —</option>
+                                                <t t-foreach="approvers" t-as="appr">
+                                                    <option t-att-value="appr.id" t-att-selected="selected_approver_id == str(appr.id)">
+                                                        <t t-out="appr.display_name"/>
+                                                    </option>
+                                                </t>
+                                            </select>
+                                            <div class="form-text text-muted">
+                                                <i class="fa fa-info-circle me-1"/>
+                                                Search by name, employee code or department. The request is emailed to this person for approval.
                                             </div>
-                                        </t>
-                                        <t t-else="">
-                                            <div class="col-12">
-                                                <div class="alert py-2 mb-0 text-muted"
-                                                     style="background:#f8f9ff;border:1px solid #e0e4ff;border-radius:8px;font-size:13px">
-                                                    <i class="fa fa-info-circle me-1"/>
-                                                    No approver is set up for your department yet — your request
-                                                    will go to your manager for approval.
-                                                </div>
+                                        </div>
+                                        <div class="col-12" id="approver_none" t-att-style="'display:none' if approvers else ''">
+                                            <div class="alert py-2 mb-0 text-muted"
+                                                 style="background:#f8f9ff;border:1px solid #e0e4ff;border-radius:8px;font-size:13px">
+                                                <i class="fa fa-info-circle me-1"/>
+                                                <span id="approver_none_text">
+                                                    <t t-if="mode == 'other' and not beneficiary">Fetch the employee's details first to see their approvers.</t>
+                                                    <t t-else="">No approver is set up for this department yet — the request will go to the line manager for approval.</t>
+                                                </span>
                                             </div>
-                                        </t>
+                                        </div>
                                     </div>
 
-                                    <!-- Submit -->
                                     <div class="d-flex gap-2 justify-content-end">
-                                        <a href="/my/home" class="btn btn-outline-secondary px-4">
-                                            <i class="fa fa-times me-1"/>Cancel
-                                        </a>
-                                        <button type="submit" class="btn btn-primary px-4">
+                                        <a href="/my/home" class="btn btn-outline-secondary px-4"><i class="fa fa-times me-1"/>Cancel</a>
+                                        <button type="submit" class="btn btn-primary px-4" id="btn_submit_request">
                                             <i class="fa fa-paper-plane me-1"/>Submit Request
                                         </button>
                                     </div>
-
                                 </form>
                             </div>
                         </div>
@@ -327,20 +442,21 @@
             <script type="text/javascript">
                 //<![CDATA[
 (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var MODE = $("sr_mode").value;
+    function beneficiaryId() { var b = $("beneficiary_id"); return b && b.value ? parseInt(b.value) : null; }
+
     // ── Priority stars ───────────────────────────────────────────────────
     var PRIORITY_LABELS = {0: "Normal", 1: "Low", 2: "High", 3: "Very High"};
-    var currentPriority = parseInt(document.getElementById("priority_value").value) || 0;
-
+    var currentPriority = parseInt($("priority_value").value) || 0;
     function renderStars(val) {
         document.querySelectorAll(".portal-star").forEach(function (s) {
-            var sv = parseInt(s.dataset.val);
-            s.style.color = sv <= val ? "#f6a623" : "#dee2e6";
+            s.style.color = parseInt(s.dataset.val) <= val ? "#f6a623" : "#dee2e6";
         });
-        document.getElementById("priority_label").textContent = PRIORITY_LABELS[val] || "Normal";
-        document.getElementById("priority_value").value = val;
+        $("priority_label").textContent = PRIORITY_LABELS[val] || "Normal";
+        $("priority_value").value = val;
         currentPriority = val;
     }
-
     document.querySelectorAll(".portal-star").forEach(function (star) {
         star.addEventListener("click", function () {
             var val = parseInt(this.dataset.val);
@@ -352,57 +468,64 @@
                 s.style.color = parseInt(s.dataset.val) <= val ? "#f6a623" : "#dee2e6";
             });
         });
-        star.addEventListener("mouseleave", function () {
-            renderStars(currentPriority);
-        });
+        star.addEventListener("mouseleave", function () { renderStars(currentPriority); });
     });
-
     renderStars(currentPriority);
 
     // ── JSON-RPC helper ──────────────────────────────────────────────────
     function callJSON(url, params, cb) {
+        params = Object.assign({mode: MODE}, params || {});
         fetch(url, {
             method: "POST",
             headers: {"Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest"},
             body: JSON.stringify({jsonrpc: "2.0", method: "call", id: 1, params: params}),
         })
         .then(function (r) { return r.json(); })
-        .then(function (data) { cb(data.result); })
-        .catch(function (e) { console.error(url, e); });
+        .then(function (data) {
+            if (data.error) { console.error(url, data.error); cb(null, data.error); return; }
+            cb(data.result);
+        })
+        .catch(function (e) { console.error(url, e); cb(null, e); });
     }
 
-    // ── Searchable select wrapper ───────────────────────────────────────────
+    function fillSelect(sel, items, placeholder, keep) {
+        sel.innerHTML = "";
+        var first = document.createElement("option");
+        first.value = ""; first.text = placeholder;
+        sel.appendChild(first);
+        (items || []).forEach(function (it) {
+            var opt = document.createElement("option");
+            opt.value = it.id; opt.text = it.name || it.label;
+            sel.appendChild(opt);
+        });
+        sel.value = keep != null ? String(keep) : "";
+        if (sel.value !== String(keep != null ? keep : "")) sel.value = "";
+        if (sel._searchableRefresh) sel._searchableRefresh();
+    }
+
+    // ── Searchable select wrapper ────────────────────────────────────────
     function makeSearchable(selectEl, placeholder) {
         if (!selectEl || selectEl.dataset.searchableInit) return;
         selectEl.dataset.searchableInit = "1";
         selectEl.style.display = "none";
-
         var wrap = document.createElement("div");
         wrap.className = "searchable-select";
         selectEl.parentNode.insertBefore(wrap, selectEl);
         wrap.appendChild(selectEl);
-
         var input = document.createElement("input");
-        input.type = "text";
-        input.className = "form-control";
-        input.autocomplete = "off";
+        input.type = "text"; input.className = "form-control"; input.autocomplete = "off";
         input.placeholder = placeholder || "Type to search...";
         if (selectEl.classList.contains("is-invalid")) input.classList.add("is-invalid");
         wrap.insertBefore(input, selectEl);
-
         var dropdown = document.createElement("div");
         dropdown.className = "searchable-select-dropdown";
         wrap.appendChild(dropdown);
-
         function selectedText() {
             var opt = selectEl.options[selectEl.selectedIndex];
             return (opt && opt.value) ? opt.text : "";
         }
-
         function buildList(filterText) {
             dropdown.innerHTML = "";
-            // Every typed word must appear somewhere in the option, in any order
-            // (e.g. "kia 10768" or "sushil sales").
             var terms = (filterText || "").toLowerCase().split(/\s+/).filter(Boolean);
             var any = false;
             Array.prototype.forEach.call(selectEl.options, function (opt) {
@@ -429,38 +552,31 @@
                 dropdown.appendChild(empty);
             }
         }
-
-        input.addEventListener("focus", function () {
-            buildList("");
-            dropdown.style.display = "block";
-        });
-        input.addEventListener("input", function () {
-            buildList(input.value);
-            dropdown.style.display = "block";
-        });
+        input.addEventListener("focus", function () { buildList(""); dropdown.style.display = "block"; });
+        input.addEventListener("input", function () { buildList(input.value); dropdown.style.display = "block"; });
         input.addEventListener("blur", function () {
-            setTimeout(function () {
-                dropdown.style.display = "none";
-                input.value = selectedText();
-            }, 150);
+            setTimeout(function () { dropdown.style.display = "none"; input.value = selectedText(); }, 150);
         });
-
         input.value = selectedText();
-
-        // Exposed so callers can refresh the visible text after options are
-        // repopulated via AJAX (e.g. location -> sublocation, location -> assets)
-        selectEl._searchableRefresh = function () {
-            input.value = selectedText();
-        };
+        selectEl._searchableRefresh = function () { input.value = selectedText(); };
     }
 
-    // ── Cascading location levels ───────────────────────────────────────
+    // ── Collapsible location cards (only one open = location_type) ───────
+    function openCard(type) {
+        document.querySelectorAll(".loc-card").forEach(function (card) {
+            card.classList.toggle("open", card.dataset.type === type);
+        });
+        $("location_type").value = type;
+    }
+    document.querySelectorAll(".loc-card-header").forEach(function (h) {
+        h.addEventListener("click", function () { openCard(h.parentNode.dataset.type); });
+    });
+
+    // ══════════════ Asset locations (cascading levels) ══════════════════
+    var levelsEl = $("location_levels");
     var LEVEL_LABELS = ["Location", "Building / Area", "Room / Section"];
-    var levelsEl = document.getElementById("location_levels");
-
     function levelLabel(i) { return LEVEL_LABELS[i] || ("Sub-area (level " + (i + 1) + ")"); }
-    function levelSelect(i) { return document.getElementById("loc_level_" + i); }
-
+    function levelSelect(i) { return $("loc_level_" + i); }
     function leafLocationId() {
         var leaf = "";
         for (var i = 0; levelSelect(i); i++) {
@@ -469,27 +585,23 @@
         }
         return leaf;
     }
-
     function syncHiddenLocation() {
         var top = levelSelect(0) ? levelSelect(0).value : "";
         var leaf = leafLocationId();
-        document.getElementById("location_id").value = top || "";
-        document.getElementById("sublocation_id").value = (leaf && leaf !== top) ? leaf : "";
+        $("location_id").value = top || "";
+        $("sublocation_id").value = (leaf && leaf !== top) ? leaf : "";
     }
-
     function removeLevelsAfter(index) {
         Array.prototype.forEach.call(levelsEl.querySelectorAll("[data-level]"), function (col) {
             if (col.tagName !== "SELECT" && parseInt(col.dataset.level) > index) col.remove();
         });
     }
-
-    function selectedText(sel) {
+    function selText(sel) {
         var opt = sel.options[sel.selectedIndex];
         return opt && opt.value ? opt.text.trim() : "";
     }
-
     function addLevel(index, locs) {
-        var parentName = selectedText(levelSelect(index - 1));
+        var parentName = selText(levelSelect(index - 1));
         var col = document.createElement("div");
         col.className = "col-md-4 mb-3";
         col.dataset.level = index;
@@ -502,24 +614,19 @@
         sel.className = "form-select loc-level";
         sel.dataset.level = index;
         var all = document.createElement("option");
-        all.value = "";
-        all.text = "— All of " + parentName + " —";
+        all.value = ""; all.text = "— All of " + parentName + " —";
         sel.appendChild(all);
         locs.forEach(function (l) {
             var opt = document.createElement("option");
-            opt.value = l.id;
-            opt.text = l.name;
+            opt.value = l.id; opt.text = l.name;
             opt.dataset.hasChildren = l.has_children ? "1" : "";
             sel.appendChild(opt);
         });
-        col.appendChild(label);
-        col.appendChild(sel);
+        col.appendChild(label); col.appendChild(sel);
         levelsEl.appendChild(col);
         sel.addEventListener("change", function () { onLevelChange(index); });
         makeSearchable(sel, "Search " + levelLabel(index).toLowerCase() + "...");
     }
-
-    // opts.reloadAssets (default true), opts.then: callback once the next level is built
     function onLevelChange(index, opts) {
         opts = opts || {};
         removeLevelsAfter(index);
@@ -527,7 +634,7 @@
         var sel = levelSelect(index);
         var opt = sel.options[sel.selectedIndex];
         if (sel.value && opt && opt.dataset.hasChildren) {
-            callJSON("/my/tickets/sublocations", {parent_id: parseInt(sel.value)}, function (locs) {
+            callJSON("/my/tickets/sublocations", {parent_id: parseInt(sel.value), beneficiary_id: beneficiaryId()}, function (locs) {
                 if (locs && locs.length) addLevel(index + 1, locs);
                 if (opts.then) opts.then();
             });
@@ -536,8 +643,6 @@
         }
         if (opts.reloadAssets !== false) reloadAssets(leafLocationId(), null);
     }
-
-    // Select a chain of location ids level by level, e.g. [WATTAYAH, FORD SHOWROOM, BOILER ROOM]
     function selectPath(pathIds, reloadAtEnd, done) {
         function step(i) {
             var sel = levelSelect(i);
@@ -555,75 +660,330 @@
         }
         step(0);
     }
-
     function reloadAssets(locationId, preserveAssetId) {
-        var sel = document.getElementById("asset_id");
+        var sel = $("asset_id");
+        if (!sel) return;
         var keep = preserveAssetId || sel.value;
         callJSON("/my/tickets/assets_by_location",
-            {location_id: locationId ? parseInt(locationId) : null},
+            {location_id: locationId ? parseInt(locationId) : null, beneficiary_id: beneficiaryId()},
             function (assets) {
                 sel.innerHTML = '<option value="">— Select Equipment —</option>';
                 (assets || []).forEach(function (a) {
                     var opt = document.createElement("option");
-                    opt.value = a.id;
-                    opt.text = a.name;
-                    opt.dataset.locationId   = a.location_id   || "";
+                    opt.value = a.id; opt.text = a.name;
+                    opt.dataset.locationId = a.location_id || "";
                     opt.dataset.locationName = a.location_name || "";
                     opt.dataset.locationPath = a.location_path || "";
                     sel.appendChild(opt);
                 });
                 sel.value = keep || "";
-                if (sel.value !== String(keep || "")) {
-                    sel.value = "";
-                    clearAssetLocation();
-                }
+                if (sel.value !== String(keep || "")) { sel.value = ""; clearAssetLocation(); }
                 if (sel._searchableRefresh) sel._searchableRefresh();
-            }
-        );
+            });
+    }
+    // Top level again (after "Fetch Details": the colleague's company decides).
+    function reloadTopLocations() {
+        if (!levelsEl) return;
+        var top = levelSelect(0);
+        callJSON("/my/tickets/sublocations", {parent_id: null, beneficiary_id: beneficiaryId()}, function (locs) {
+            removeLevelsAfter(0);
+            top.innerHTML = '<option value="">— All Locations —</option>';
+            (locs || []).forEach(function (l) {
+                var opt = document.createElement("option");
+                opt.value = l.id; opt.text = l.name;
+                opt.dataset.hasChildren = l.has_children ? "1" : "";
+                top.appendChild(opt);
+            });
+            top.value = "";
+            if (top._searchableRefresh) top._searchableRefresh();
+            syncHiddenLocation();
+            reloadAssets(null, null);
+        });
     }
 
-    // ── Asset change — fill in its location levels ───────────────────────
     function onAssetChange(assetId) {
         if (!assetId) { clearAssetLocation(); return; }
-        var sel = document.getElementById("asset_id");
+        var sel = $("asset_id");
         var opt = sel.options[sel.selectedIndex];
         var path = (opt.dataset.locationPath || "").split(",").filter(Boolean);
         var name = opt.dataset.locationName || "";
         if (name) {
-            document.getElementById("asset_location_display").textContent = name;
-            document.getElementById("asset_location_row").style.display = "";
+            $("asset_location_display").textContent = name;
+            $("asset_location_row").style.display = "";
         } else {
             clearAssetLocation();
         }
-        if (path.length) {
-            // Picking the asset drives the location, not the other way round.
-            selectPath(path, false);
-        }
+        if (path.length) selectPath(path, false);
     }
-    window.onAssetChange = onAssetChange;
-
     function clearAssetLocation() {
-        document.getElementById("asset_location_display").textContent = "—";
-        document.getElementById("asset_location_row").style.display = "none";
+        if (!$("asset_location_row")) return;
+        $("asset_location_display").textContent = "—";
+        $("asset_location_row").style.display = "none";
     }
 
-    // ── Init on load ─────────────────────────────────────────────────────
-    document.addEventListener("DOMContentLoaded", function () {
-        var top = levelSelect(0);
-        makeSearchable(top, "Search location...");
-        top.addEventListener("change", function () { onLevelChange(0); });
-        makeSearchable(document.getElementById("asset_id"), "Search equipment...");
-        makeSearchable(document.getElementById("portal_approver_id"),
-                       "Type name, emp code, department...");
+    // ══════════════ Property: Compound > Building > Unit > Items ════════
+    var compoundSel = $("prop_compound"), buildingSel = $("prop_building"), unitSel = $("prop_unit");
+    var propLevels = $("property_levels");
+    var pendingAssets = (propLevels.dataset.initialAssets || "").split(",").filter(Boolean);
 
-        // Re-render after a validation error: restore the chosen levels.
-        var initial = (levelsEl.dataset.initialPath || "").split(",").filter(Boolean);
-        var assSel = document.getElementById("asset_id");
-        if (initial.length) {
-            selectPath(initial, true);
-        } else if (assSel && assSel.value) {
-            onAssetChange(assSel.value);
+    // Only the latest answer of each kind is used (fast clicks / lookups
+    // must not paint an older list over a newer one).
+    var reqSeq = {};
+    function latest(key) {
+        var n = (reqSeq[key] || 0) + 1;
+        reqSeq[key] = n;
+        return function () { return reqSeq[key] === n; };
+    }
+
+    function clearUnitAssets() {
+        latest("assets");
+        $("unit_asset_list").innerHTML = "";
+        $("unit_assets_wrap").style.display = "none";
+        $("unit_assets_empty").style.display = "none";
+    }
+    function renderUnitAsset(a) {
+        // <label> wraps the checkbox: the whole row toggles it, no ids needed.
+        var row = document.createElement("label");
+        row.className = "unit-asset-item";
+        row.dataset.search = [a.name, a.category, a.serial, a.brand].join(" ").toLowerCase();
+        var cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.name = "property_asset_ids";
+        cb.value = a.id;
+        cb.checked = pendingAssets.indexOf(String(a.id)) !== -1;
+        var text = document.createElement("span");
+        var title = document.createElement("span");
+        title.className = "fw-bold d-block";
+        title.textContent = a.name;
+        text.appendChild(title);
+        var meta = [a.category, a.brand, a.serial ? ("S/N " + a.serial) : "", a.condition].filter(Boolean).join(" · ");
+        if (meta) {
+            var small = document.createElement("small");
+            small.className = "text-muted d-block";
+            small.textContent = meta;
+            text.appendChild(small);
         }
+        function paint() { row.classList.toggle("selected", cb.checked); }
+        cb.addEventListener("change", paint);
+        paint();
+        row.appendChild(cb);
+        row.appendChild(text);
+        return row;
+    }
+    function setUnit(unitId) {
+        $("property_id").value = unitId || "";
+        unitSel.classList.remove("is-invalid");
+        clearUnitAssets();
+        if (!unitId) return;
+        var isLatest = latest("assets");
+        callJSON("/my/tickets/property/assets", {property_id: parseInt(unitId), beneficiary_id: beneficiaryId()},
+            function (items) {
+                if (!isLatest()) return;
+                if (!items || !items.length) { $("unit_assets_empty").style.display = ""; return; }
+                var list = $("unit_asset_list");
+                list.innerHTML = "";
+                items.forEach(function (a) { list.appendChild(renderUnitAsset(a)); });
+                pendingAssets = [];
+                $("unit_asset_filter").value = "";
+                $("unit_assets_wrap").style.display = "";
+            });
+    }
+    function loadUnits(compoundId, buildingId, keepUnit) {
+        $("prop_unit_col").style.display = "none";
+        setUnit(null);
+        var isLatest = latest("units");
+        callJSON("/my/tickets/property/units",
+            {compound_id: compoundId, building_id: buildingId, beneficiary_id: beneficiaryId()},
+            function (units) {
+                if (!isLatest()) return;
+                fillSelect(unitSel, units, "— Select Unit —", keepUnit);
+                $("prop_unit_col").style.display = "";
+                if (!unitSel.value && units && units.length === 1) unitSel.value = String(units[0].id);
+                if (unitSel._searchableRefresh) unitSel._searchableRefresh();
+                setUnit(unitSel.value);
+            });
+    }
+    function loadBuildings(compoundId, keepBuilding, keepUnit) {
+        $("prop_building_col").style.display = "none";
+        $("prop_unit_col").style.display = "none";
+        latest("units");
+        setUnit(null);
+        if (compoundSel.value === "") { latest("buildings"); return; }
+        var isLatest = latest("buildings");
+        callJSON("/my/tickets/property/buildings", {compound_id: compoundId, beneficiary_id: beneficiaryId()},
+            function (res) {
+                if (!isLatest()) return;
+                res = res || {buildings: [], has_direct_units: false};
+                if (res.buildings.length) {
+                    var placeholder = res.has_direct_units ? "— Villas / units without building —" : "— Select Building —";
+                    fillSelect(buildingSel, res.buildings, placeholder, keepBuilding);
+                    if (!buildingSel.value && !res.has_direct_units && res.buildings.length === 1)
+                        buildingSel.value = String(res.buildings[0].id);
+                    if (buildingSel._searchableRefresh) buildingSel._searchableRefresh();
+                    $("prop_building_col").style.display = "";
+                    if (buildingSel.value || res.has_direct_units)
+                        loadUnits(compoundId, parseInt(buildingSel.value || 0), keepUnit);
+                } else {
+                    fillSelect(buildingSel, [], "— Select Building —", null);
+                    loadUnits(compoundId, 0, keepUnit);
+                }
+            });
+    }
+    function loadCompounds(path) {
+        // path = [compound, building, unit] to restore (0 = none)
+        path = path || [];
+        var isLatest = latest("compounds");
+        callJSON("/my/tickets/property/compounds", {beneficiary_id: beneficiaryId()}, function (compounds) {
+            if (!isLatest()) return;
+            compounds = compounds || [];
+            // Nothing this person may pick: say so instead of empty boxes.
+            $("prop_empty").style.display = compounds.length ? "none" : "";
+            $("property_levels").style.display = compounds.length ? "" : "none";
+            var keep = path.length ? path[0] : null;
+            fillSelect(compoundSel, compounds, "— Select Compound —", keep);
+            if (compoundSel.value === "" && compounds.length === 1) compoundSel.value = String(compounds[0].id);
+            if (compoundSel._searchableRefresh) compoundSel._searchableRefresh();
+            if (compoundSel.value !== "") {
+                loadBuildings(parseInt(compoundSel.value), path[1] || null, path[2] || null);
+            } else {
+                $("prop_building_col").style.display = "none";
+                $("prop_unit_col").style.display = "none";
+                setUnit(null);
+            }
+        });
+    }
+    compoundSel.addEventListener("change", function () {
+        loadBuildings(parseInt(compoundSel.value || 0), null, null);
+    });
+    buildingSel.addEventListener("change", function () {
+        loadUnits(parseInt(compoundSel.value || 0), parseInt(buildingSel.value || 0), null);
+    });
+    unitSel.addEventListener("change", function () { setUnit(unitSel.value); });
+    $("unit_asset_filter").addEventListener("input", function () {
+        var q = this.value.toLowerCase().trim();
+        document.querySelectorAll("#unit_asset_list .unit-asset-item").forEach(function (div) {
+            div.style.display = !q || div.dataset.search.indexOf(q) !== -1 ? "" : "none";
+        });
+    });
+
+    // ══════════════ Approvers ═══════════════════════════════════════════
+    function setApprovers(list, noneText) {
+        var sel = $("portal_approver_id");
+        fillSelect(sel, (list || []).map(function (a) { return {id: a.id, name: a.label}; }), "— Select Approver —", null);
+        var has = list && list.length;
+        $("approver_col").style.display = has ? "" : "none";
+        $("approver_none").style.display = has ? "none" : "";
+        if (noneText) $("approver_none_text").textContent = noneText;
+    }
+
+    // ══════════════ For Someone Else: lookup ════════════════════════════
+    function lookupEmployee() {
+        var btn = $("btn_lookup_employee");
+        var err = $("beneficiary_error");
+        err.style.display = "none";
+        if (!$("other_company_id").value || !$("other_employee_code").value.trim()) {
+            err.textContent = "Select the company and enter the employee code.";
+            err.style.display = "";
+            return;
+        }
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa fa-spinner fa-spin me-1"></i>Fetching…';
+        callJSON("/my/tickets/lookup_employee", {
+            portal_company_id: parseInt($("other_company_id").value),
+            employee_code: $("other_employee_code").value.trim(),
+        }, function (res, rpcError) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa fa-search me-1"></i>Fetch Details';
+            if (!res || res.error) {
+                $("beneficiary_id").value = "";
+                $("beneficiary_card").style.display = "none";
+                err.textContent = (res && res.error) || "Could not fetch the employee. Please try again.";
+                err.style.display = "";
+                setApprovers([], "Fetch the employee's details first to see their approvers.");
+                return;
+            }
+            var e = res.employee;
+            $("beneficiary_id").value = e.id;
+            $("ben_name").textContent = e.name;
+            $("ben_code").textContent = e.code;
+            $("ben_company").textContent = e.company;
+            $("ben_department").textContent = e.department || "—";
+            $("ben_designation").textContent = e.designation || "—";
+            $("ben_manager").textContent = e.manager || "—";
+            $("ben_hod").textContent = e.hod || "—";
+            $("beneficiary_card").style.display = "";
+            setApprovers(e.approvers,
+                "No approver is set up for this department yet — the request will go to the line manager for approval.");
+            if (e.approvers && e.approvers.length === 1) {
+                $("portal_approver_id").value = String(e.approvers[0].id);
+                if ($("portal_approver_id")._searchableRefresh) $("portal_approver_id")._searchableRefresh();
+            }
+            // Their accommodation first, when they have one.
+            var u = (e.units || [])[0];
+            if (u) {
+                openCard("property");
+                loadCompounds([u.compound_id, u.building_id, u.id]);
+            } else {
+                loadCompounds([]);
+            }
+            reloadTopLocations();
+        });
+    }
+
+    // ══════════════ Init ════════════════════════════════════════════════
+    document.addEventListener("DOMContentLoaded", function () {
+        if (levelsEl) {
+            var top = levelSelect(0);
+            makeSearchable(top, "Search location...");
+            top.addEventListener("change", function () { onLevelChange(0); });
+            var assSel = $("asset_id");
+            assSel.addEventListener("change", function () { onAssetChange(assSel.value); });
+            makeSearchable(assSel, "Search equipment...");
+            var initial = (levelsEl.dataset.initialPath || "").split(",").filter(Boolean);
+            if (initial.length) selectPath(initial, true);
+            else if (assSel.value) onAssetChange(assSel.value);
+        }
+        makeSearchable(compoundSel, "Search compound...");
+        makeSearchable(buildingSel, "Search building...");
+        makeSearchable(unitSel, "Search unit / flat no....");
+        makeSearchable($("portal_approver_id"), "Type name, emp code, department...");
+
+        var propPath = (propLevels.dataset.initialPath || "").split(",").filter(function (x) { return x !== ""; })
+            .map(function (x) { return parseInt(x); });
+        loadCompounds(propPath);
+
+        if (MODE === "other") {
+            $("btn_lookup_employee").addEventListener("click", lookupEmployee);
+            $("other_employee_code").addEventListener("keydown", function (ev) {
+                if (ev.key === "Enter") { ev.preventDefault(); lookupEmployee(); }
+            });
+            // Changing the code after a lookup invalidates it.
+            ["other_employee_code", "other_company_id"].forEach(function (id) {
+                $(id).addEventListener("change", function () {
+                    if ($("beneficiary_id").value) {
+                        $("beneficiary_id").value = "";
+                        $("beneficiary_card").style.display = "none";
+                        setApprovers([], "Fetch the employee's details first to see their approvers.");
+                    }
+                });
+            });
+        }
+
+        $("portal_ticket_form").addEventListener("submit", function (ev) {
+            if ($("location_type").value === "property" && !$("property_id").value) {
+                ev.preventDefault();
+                openCard("property");
+                unitSel.classList.add("is-invalid");
+                alert("Please select the unit / flat.");
+                return;
+            }
+            if (MODE === "other" && !$("beneficiary_id").value) {
+                ev.preventDefault();
+                alert("Fetch the details of the employee you are raising this request for.");
+                return;
+            }
+            $("btn_submit_request").disabled = true;
+        });
     });
 })();
 //]]>
@@ -643,15 +1003,25 @@
                                 <i class="fa fa-check fa-2x text-success"/>
                             </div>
                             <h4 class="fw-bold">Request Submitted Successfully</h4>
+                            <p t-if="ticket" class="mb-1">Reference <strong>#<t t-out="ticket.id"/></strong>
+                                <t t-if="ticket.portal_beneficiary_id"> for <strong t-out="ticket.portal_beneficiary_id.name"/></t>
+                            </p>
                             <p class="text-muted">
-                                Your service request is now <strong>pending approval</strong> by your selected approver.
-                                You will receive an email notification once it has been reviewed.
+                                <t t-if="ticket and ticket.manager_approval_state == 'waiting_manager_approval'">
+                                    It is now <strong>pending approval</strong> by
+                                    <strong t-out="ticket._approver_display_name()"/>.
+                                    You will receive an email once it has been reviewed.
+                                </t>
+                                <t t-else="">Your service request has been received by the support team.</t>
                             </p>
                         </div>
-                        <a href="/my/home" class="btn btn-primary me-2">
-                            <i class="fa fa-home me-1"/>Back to Home
+                        <a t-if="ticket" t-attf-href="/my/service-requests/#{ticket.id}" class="btn btn-primary me-2">
+                            <i class="fa fa-eye me-1"/>View Request
                         </a>
-                        <a href="/my/tickets/new" class="btn btn-outline-primary">
+                        <a href="/my/service-requests" class="btn btn-outline-primary me-2">
+                            <i class="fa fa-list me-1"/>My Requests
+                        </a>
+                        <a href="/my/tickets/new" class="btn btn-outline-secondary">
                             <i class="fa fa-plus me-1"/>Submit Another
                         </a>
                     </div>
@@ -660,19 +1030,14 @@
         </t>
     </template>
 
-    <!-- ── My Home link ─────────────────────────────────────────────────────── -->
+    <!-- ── My Home tiles ────────────────────────────────────────────────────── -->
     <template id="portal_my_home_ticket_link" inherit_id="portal.portal_my_home" priority="20">
         <xpath expr="//div[hasclass('o_portal_docs')]" position="after">
             <style>
-                .o_portal_ticket_tile {
-                background-color: #f8f9fa;
-                transition: box-shadow .15s ease-in-out, transform .15s ease-in-out;
-                }
-                .o_portal_ticket_tile:hover {
-                box-shadow: 0 .5rem 1rem rgba(0,0,0,.1) !important;
-                transform: translateY(-2px);
-                text-decoration: none;
-                }
+                .o_portal_ticket_tile { background-color: #f8f9fa;
+                transition: box-shadow .15s ease-in-out, transform .15s ease-in-out; }
+                .o_portal_ticket_tile:hover { box-shadow: 0 .5rem 1rem rgba(0,0,0,.1) !important;
+                transform: translateY(-2px); text-decoration: none; }
             </style>
             <div class="col-lg-6 col-md-6 col-sm-6 col-xs-12 mb-3">
                 <a href="/my/tickets/new"
@@ -683,12 +1048,12 @@
                     </span>
                     <span>
                         <span class="o_portal_doc_name d-block fw-bold text-dark">Submit a Service Request</span>
-                        <small class="text-muted">Report an issue or request maintenance</small>
+                        <small class="text-muted">Report an issue for yourself or a colleague</small>
                     </span>
                 </a>
             </div>
             <t t-set="my_request_count"
-               t-value="request.env['helpdesk.ticket'].sudo().search_count([('partner_id', '=', request.env.user.partner_id.id)])"/>
+               t-value="request.env['helpdesk.ticket'].sudo().search_count(request.env['helpdesk.ticket'].sudo()._asset_portal_my_requests_domain(request.env.user))"/>
             <div class="col-lg-6 col-md-6 col-sm-6 col-xs-12 mb-3">
                 <a href="/my/service-requests"
                    class="o_portal_doc_item o_portal_ticket_tile d-flex align-items-center p-3 rounded shadow-sm text-decoration-none">
@@ -698,25 +1063,30 @@
                     </span>
                     <span class="flex-grow-1">
                         <span class="o_portal_doc_name d-block fw-bold text-dark">My Service Requests</span>
-                        <small class="text-muted">Track the requests you have submitted</small>
+                        <small class="text-muted">Track requests you raised or that were raised for you</small>
                     </span>
                     <span class="badge rounded-pill text-bg-secondary ms-2" t-out="my_request_count"/>
                 </a>
             </div>
         </xpath>
     </template>
+
     <!-- ── My Service Requests: list ───────────────────────────────────────── -->
     <template id="portal_my_service_requests" name="My Service Requests">
         <t t-call="portal.portal_layout">
             <div class="container mt-4 mb-5">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h4 class="mb-0">My Service Requests</h4>
-                    <a href="/my/tickets/new" class="btn btn-primary">
-                        <i class="fa fa-plus me-1"/>New Request
-                    </a>
+                    <a href="/my/tickets/new" class="btn btn-primary"><i class="fa fa-plus me-1"/>New Request</a>
                 </div>
+                <ul class="nav nav-pills mb-3">
+                    <li class="nav-item" t-foreach="filters" t-as="flt">
+                        <a t-attf-class="nav-link py-1 #{'active' if filterby == flt[0] else ''}"
+                           t-attf-href="/my/service-requests?filterby=#{flt[0]}" t-out="flt[1]"/>
+                    </li>
+                </ul>
                 <t t-if="not tickets">
-                    <div class="alert alert-info">You have not submitted any service requests yet.</div>
+                    <div class="alert alert-info">No service requests here yet.</div>
                 </t>
                 <div t-else="" class="table-responsive">
                     <table class="table table-hover align-middle bg-white shadow-sm rounded">
@@ -724,6 +1094,8 @@
                             <tr>
                                 <th>#</th>
                                 <th>Subject</th>
+                                <th>For</th>
+                                <th>Location</th>
                                 <th>Submitted</th>
                                 <th>Approval</th>
                                 <th>Status</th>
@@ -731,32 +1103,28 @@
                         </thead>
                         <tbody>
                             <tr t-foreach="tickets" t-as="ticket">
+                                <td><a t-attf-href="/my/service-requests/{{ ticket.id }}">#<t t-out="ticket.id"/></a></td>
+                                <td><a t-attf-href="/my/service-requests/{{ ticket.id }}" t-out="ticket.name"/></td>
                                 <td>
-                                    <a t-attf-href="/my/service-requests/{{ ticket.id }}">#
-                                        <t t-out="ticket.id"/>
-                                    </a>
+                                    <t t-if="ticket.portal_beneficiary_id">
+                                        <span t-out="ticket.portal_beneficiary_id.name"/>
+                                        <small class="text-muted d-block">by <t t-out="ticket.portal_requested_by_id.name or ticket.partner_id.name"/></small>
+                                    </t>
+                                    <span t-else="" class="text-muted">Self</span>
                                 </td>
                                 <td>
-                                    <a t-attf-href="/my/service-requests/{{ ticket.id }}" t-out="ticket.name"/>
+                                    <i t-if="ticket.portal_location_type == 'property'" class="fa fa-home text-muted me-1"/>
+                                    <i t-elif="ticket.portal_location_type == 'asset'" class="fa fa-industry text-muted me-1"/>
+                                    <small t-out="ticket.portal_location_display or '—'"/>
                                 </td>
+                                <td><span t-field="ticket.create_date" t-options="{'widget': 'date'}"/></td>
                                 <td>
-                                    <span t-field="ticket.create_date" t-options="{'widget': 'date'}"/>
-                                </td>
-                                <td>
-                                    <span t-if="ticket.manager_approval_state == 'waiting_manager_approval'"
-                                          class="badge text-bg-warning">Waiting for manager
-                                    </span>
-                                    <span t-elif="ticket.manager_approval_state == 'approved'"
-                                          class="badge text-bg-success">Approved
-                                    </span>
-                                    <span t-elif="ticket.manager_approval_state == 'denied'"
-                                          class="badge text-bg-danger">Denied
-                                    </span>
+                                    <span t-if="ticket.manager_approval_state == 'waiting_manager_approval'" class="badge text-bg-warning">Waiting for approval</span>
+                                    <span t-elif="ticket.manager_approval_state == 'approved'" class="badge text-bg-success">Approved</span>
+                                    <span t-elif="ticket.manager_approval_state == 'denied'" class="badge text-bg-danger">Denied</span>
                                     <span t-else="" class="text-muted">—</span>
                                 </td>
-                                <td>
-                                    <span class="badge text-bg-light border" t-out="ticket.stage_id.name"/>
-                                </td>
+                                <td><span class="badge text-bg-light border" t-out="ticket.stage_id.name"/></td>
                             </tr>
                         </tbody>
                     </table>
@@ -775,25 +1143,24 @@
                 <div class="card shadow-sm border-0">
                     <div class="card-header py-3 d-flex justify-content-between align-items-center"
                          style="background: linear-gradient(135deg,#1a1a2e,#16213e); color:#fff;">
-                        <h5 class="mb-0">#
-                            <t t-out="ticket.id"/>
-                            —
-                            <t t-out="ticket.name"/>
-                        </h5>
+                        <h5 class="mb-0">#<t t-out="ticket.id"/> — <t t-out="ticket.name"/></h5>
                         <span class="badge text-bg-light" t-out="ticket.stage_id.name"/>
                     </div>
                     <div class="card-body p-4">
                         <div class="row">
                             <div class="col-md-6">
-                                <p class="mb-2">
-                                    <strong>Submitted:</strong>
-                                    <span t-field="ticket.create_date"/>
+                                <p class="mb-2"><strong>Submitted:</strong> <span t-field="ticket.create_date"/></p>
+                                <p class="mb-2" t-if="ticket.portal_beneficiary_id">
+                                    <strong>Requested For:</strong>
+                                    <t t-out="ticket.portal_beneficiary_id.name"/>
+                                    (<t t-out="ticket.portal_beneficiary_id.employee_code"/>)
+                                </p>
+                                <p class="mb-2" t-if="ticket.portal_requested_by_id">
+                                    <strong>Submitted By:</strong> <t t-out="ticket.portal_requested_by_id.name"/>
                                 </p>
                                 <p class="mb-2">
                                     <strong>Approval:</strong>
-                                    <t t-if="ticket.manager_approval_state == 'waiting_manager_approval'">Waiting for
-                                        manager
-                                    </t>
+                                    <t t-if="ticket.manager_approval_state == 'waiting_manager_approval'">Waiting for approval</t>
                                     <t t-elif="ticket.manager_approval_state == 'approved'">Approved</t>
                                     <t t-elif="ticket.manager_approval_state == 'denied'">Denied</t>
                                     <t t-else="">—</t>
@@ -805,20 +1172,20 @@
                             </div>
                             <div class="col-md-6">
                                 <p class="mb-2" t-if="line.job_category_id">
-                                    <strong>Job Category:</strong>
-                                    <t t-out="line.job_category_id.name"/>
+                                    <strong>Job Category:</strong> <t t-out="line.job_category_id.name"/>
                                 </p>
-                                <p class="mb-2" t-if="line.location_display">
+                                <p class="mb-2" t-if="line.location_display or ticket.portal_location_display">
                                     <strong>Location:</strong>
-                                    <t t-out="line.location_display"/>
+                                    <t t-out="line.location_display or ticket.portal_location_display"/>
                                 </p>
                                 <p class="mb-2" t-if="line.building">
-                                    <strong>Exact spot / Room:</strong>
-                                    <t t-out="line.building"/>
+                                    <strong>Exact spot / Room:</strong> <t t-out="line.building"/>
                                 </p>
                                 <p class="mb-2" t-if="ticket.asset_id">
-                                    <strong>Asset:</strong>
-                                    <t t-out="ticket.asset_id.name"/>
+                                    <strong>Equipment:</strong> <t t-out="ticket.asset_id.name"/>
+                                </p>
+                                <p class="mb-2" t-if="ticket.property_asset_ids">
+                                    <strong>Items:</strong> <t t-out="', '.join(ticket.property_asset_ids.mapped('name'))"/>
                                 </p>
                             </div>
                         </div>
@@ -830,4 +1197,5 @@
             </div>
         </t>
     </template>
+
 </odoo>

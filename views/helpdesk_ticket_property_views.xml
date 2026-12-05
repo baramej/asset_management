@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Helpdesk ticket: portal location / property / on-behalf info -->
+    <record id="helpdesk_ticket_view_form_portal_property" model="ir.ui.view">
+        <field name="name">helpdesk.ticket.form.portal.property</field>
+        <field name="model">helpdesk.ticket</field>
+        <field name="inherit_id" ref="asset_management.helpdesk_ticket_view_form_asset_inherit"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='asset_group']" position="before">
+                <group string="Service Location" name="portal_location_group"
+                       invisible="not portal_location_type and not property_id and not portal_beneficiary_id">
+                    <group>
+                        <field name="portal_location_type" widget="badge"/>
+                        <field name="portal_location_display"/>
+                        <field name="property_project_id" invisible="not property_id"/>
+                        <field name="property_subproject_id" invisible="not property_subproject_id"/>
+                        <field name="property_id" invisible="not property_id"/>
+                        <field name="property_asset_ids" widget="many2many_tags" invisible="not property_asset_ids"/>
+                    </group>
+                    <group>
+                        <field name="portal_requested_by_id" invisible="not portal_requested_by_id"/>
+                        <field name="portal_on_behalf" invisible="not portal_on_behalf"/>
+                        <field name="portal_beneficiary_id" invisible="not portal_beneficiary_id"/>
+                    </group>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="helpdesk_ticket_view_search_portal_property" model="ir.ui.view">
+        <field name="name">helpdesk.ticket.search.portal.property</field>
+        <field name="model">helpdesk.ticket</field>
+        <field name="inherit_id" ref="helpdesk.helpdesk_tickets_view_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <field name="property_id"/>
+                <field name="property_project_id"/>
+                <field name="portal_beneficiary_id"/>
+                <filter name="filter_property_requests" string="Property Requests"
+                        domain="[('portal_location_type', '=', 'property')]"/>
+                <filter name="filter_asset_requests" string="Asset Location Requests"
+                        domain="[('portal_location_type', '=', 'asset')]"/>
+                <filter name="filter_on_behalf" string="Raised on Behalf"
+                        domain="[('portal_on_behalf', '=', True)]"/>
+                <filter name="group_compound" string="Compound" context="{'group_by': 'property_project_id'}"/>
+                <filter name="group_building" string="Building" context="{'group_by': 'property_subproject_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- Portal submission data: property fields -->
+    <record id="helpdesk_portal_ticket_line_view_form" model="ir.ui.view">
+        <field name="name">helpdesk.portal.ticket.line.form</field>
+        <field name="model">helpdesk.portal.ticket.line</field>
+        <field name="arch" type="xml">
+            <form string="Portal Submission Data" create="0">
+                <sheet>
+                    <group>
+                        <group string="Request">
+                            <field name="ticket_id" readonly="1"/>
+                            <field name="requested_by_id" readonly="1"/>
+                            <field name="beneficiary_id" readonly="1" invisible="not beneficiary_id"/>
+                            <field name="company_id" readonly="1"/>
+                            <field name="dept_name" readonly="1"/>
+                            <field name="dept_code" readonly="1"/>
+                            <field name="job_category_id" readonly="1"/>
+                            <field name="approver_id" readonly="1"/>
+                        </group>
+                        <group string="Location">
+                            <field name="location_type" readonly="1"/>
+                            <field name="location_display" readonly="1"/>
+                            <field name="location_id" readonly="1" invisible="location_type == 'property'"/>
+                            <field name="sublocation_id" readonly="1" invisible="location_type == 'property'"/>
+                            <field name="asset_id" readonly="1" invisible="location_type == 'property'"/>
+                            <field name="property_project_id" readonly="1" invisible="location_type != 'property'"/>
+                            <field name="property_subproject_id" readonly="1" invisible="location_type != 'property'"/>
+                            <field name="property_id" readonly="1" invisible="location_type != 'property'"/>
+                            <field name="property_asset_ids" readonly="1" widget="many2many_tags"
+                                   invisible="location_type != 'property'"/>
+                            <field name="building" readonly="1"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="remarks"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+</odoo>

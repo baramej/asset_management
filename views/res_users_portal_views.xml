@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Settings > Users: per-user right to raise portal requests for others -->
+    <record id="res_users_view_form_asset_portal_delegate" model="ir.ui.view">
+        <field name="name">res.users.form.asset.portal.delegate</field>
+        <field name="model">res.users</field>
+        <field name="inherit_id" ref="base.view_users_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Service Portal" name="asset_service_portal">
+                    <group>
+                        <group>
+                            <field name="asset_portal_delegate" widget="boolean_toggle"/>
+                        </group>
+                        <group>
+                            <div class="text-muted" colspan="2">
+                                On the portal's "For Someone Else" tab this user can pick any
+                                location, compound, unit and asset. "For Myself" keeps the
+                                normal limits.
+                            </div>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="res_users_view_search_asset_portal_delegate" model="ir.ui.view">
+        <field name="name">res.users.search.asset.portal.delegate</field>
+        <field name="model">res.users</field>
+        <field name="inherit_id" ref="base.view_users_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <filter name="asset_portal_delegate" string="Can Raise Requests for Others"
+                        domain="[('asset_portal_delegate', '=', True)]"/>
+            </xpath>
+        </field>
+    </record>
+
+
+</odoo>

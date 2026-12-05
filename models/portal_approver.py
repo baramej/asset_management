@@ -125,16 +125,18 @@ class AssetPortalApprover(models.Model):
         With an employee, only the approvers whose App Dept matches the
         employee's legacy department code (hr.employee.emp_dept_code, filled
         by the legacy HR sync). Nobody is offered when no approver is set up
-        for that department (the request then follows the standard manager
-        approval). Everyone is offered when the employee's portal company has
-        "See All" (e.g. Al Manar) or the employee has no department code.
+        for that department, or when the employee has no department code (the
+        request then follows the standard manager approval). Everyone is
+        offered when the employee's portal company has "See All" (e.g. Al Manar).
         """
         approvers = self.sudo().search([("approval_email", "!=", False)])
-        if not employee or employee.portal_company_id.portal_full_access:
+        if not employee or employee._asset_portal_effective_company().portal_full_access:
             return approvers
         dept, _dept_name = employee._asset_legacy_department()
         if not dept:
-            return approvers
+            # Unknown department: never offer the whole list, the request
+            # goes to the employee's line manager instead.
+            return approvers.browse()
         key = self._normalize_dept_code(dept)
         return approvers.filtered(lambda a: self._normalize_dept_code(a.dept_code) == key)
 

@@ -10,6 +10,7 @@
                 <field name="code"/>
                 <field name="company_id"/>
                 <field name="portal_full_access" widget="boolean_toggle"/>
+                <field name="allow_on_behalf" widget="boolean_toggle"/>
                 <field name="employee_count" string="Employees"/>
                 <field name="active" column_invisible="True"/>
             </list>
@@ -37,6 +38,7 @@
                         <group>
                             <field name="company_id"/>
                             <field name="portal_full_access"/>
+                            <field name="allow_on_behalf"/>
                             <field name="active" invisible="1"/>
                         </group>
                     </group>

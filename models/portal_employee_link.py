@@ -347,9 +347,11 @@ class HrEmployee(models.Model):
         """
         if not hasattr(self, "_fetch_legacy_employee"):
             return "unavailable", None  # legacy HR integration not installed
-        settings = self._legacy_sync_settings()
+        settings = dict(self._legacy_sync_settings())
         if not settings["base_url"]:
             return "unavailable", None
+        # A portal page must not hang on a slow HR service.
+        settings["timeout"] = min(settings["timeout"] or 8, 8)
         company_code = _clean_code(portal_company.code)
         code = self._asset_portal_canonical_code(portal_company, raw_code)
         try:
@@ -482,6 +484,9 @@ class HrEmployee(models.Model):
                 "Linked to portal user %(user)s by the employee on portal sign-up.",
                 user=user.login,
             ))
+            # Pull the current department / designation from the legacy HR
+            # system right away, so the approver list is filtered correctly.
+            employee._asset_portal_refresh_from_legacy(max_age_hours=0)
         else:
             legacy_values = resolved.get("legacy_values") or {}
             vals = {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
 
-    <!-- Reusable block: company / employee code / manager code -->
+    <!-- Reusable block: company / employee code -->
     <template id="portal_employee_fields" name="Portal Employee Identification Fields">
         <t t-set="selected_company" t-value="str(employee_company_id or '')"/>
         <div class="mb-3 field-employee_company_id">
@@ -24,12 +24,6 @@
                    t-att-value="employee_code" required="required" autocapitalize="characters"
                    placeholder="e.g. 78723 or AA78723"/>
             <small class="form-text text-muted">Your code as it appears in HR, with or without the company letter.</small>
-        </div>
-        <div class="mb-3 field-manager_code">
-            <label for="manager_code" class="form-label">Manager's Employee Code <span class="text-muted fw-normal">(optional)</span></label>
-            <input type="text" name="manager_code" id="manager_code" class="form-control"
-                   t-att-value="manager_code" autocapitalize="characters"/>
-            <small class="form-text text-muted">Only used if HR has not assigned you a manager yet.</small>
         </div>
     </template>
 
@@ -61,7 +55,6 @@
                                     <input type="hidden" name="redirect" t-att-value="redirect"/>
                                     <t t-set="employee_company_id" t-value="post.get('employee_company_id')"/>
                                     <t t-set="employee_code" t-value="post.get('employee_code')"/>
-                                    <t t-set="manager_code" t-value="post.get('manager_code')"/>
                                     <t t-call="asset_management.portal_employee_fields"/>
                                     <p class="alert alert-danger" t-if="error" role="alert">
                                         <t t-out="error"/>

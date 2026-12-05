@@ -253,6 +253,7 @@ class HelpdeskTicket(models.Model):
                         <td style="padding:8px 12px;background:#f5f5f5;font-weight:bold;border:1px solid #ddd;">Submitted By</td>
                         <td style="padding:8px 12px;border:1px solid #ddd;">{employee_name}</td>
                     </tr>
+{self._approval_email_extra_rows()}
                     <tr>
                         <td style="padding:8px 12px;background:#f5f5f5;font-weight:bold;border:1px solid #ddd;">Description</td>
                         <td style="padding:8px 12px;border:1px solid #ddd;">{self.description or '—'}</td>
