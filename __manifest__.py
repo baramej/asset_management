@@ -17,7 +17,8 @@
         "hr",
         "helpdesk",
         "website",
-        "sale_management", ],
+        "sale_management",
+        "rental_management", ],
     "data": [
         'security/asset_security.xml',
         "security/ir.model.access.csv",
@@ -60,6 +61,8 @@
         'views/res_partner_billing_views.xml',
         'views/portal_employee_signup_templates.xml',
         'views/hr_employee_portal_views.xml',
+        'views/helpdesk_ticket_property_views.xml',
+        'views/res_users_portal_views.xml',
         "data/asset_pm_cron.xml",
         "data/email_template_material_request.xml",
         "data/email_template_job_order.xml",

@@ -1,48 +1,233 @@
 import logging
-from odoo import http, fields, _
+
+from odoo import http, _
+from odoo.exceptions import UserError
 from odoo.http import request
 
 _logger = logging.getLogger(__name__)
 
+# Employees this browser session looked up on "For Someone Else". Only these
+# may be posted back as beneficiary_id, so ids cannot be guessed.
+SESSION_BENEFICIARIES = "asset_portal_beneficiary_ids"
+PRIORITY_LABELS = {"0": "Normal", "1": "Low", "2": "High", "3": "Very High"}
+
 
 class HelpdeskPortalTicketController(http.Controller):
+
+    # ══════════════════════════════════════════════════════════════════════
+    # Who is asking
+    # ══════════════════════════════════════════════════════════════════════
 
     def _get_employee(self, user):
         """hr.employee linked to this portal/internal user, if any."""
         return user._asset_portal_employee()
 
+    def _portal_company(self, employee):
+        """asset.portal.company of the employee (falls back on the legacy
+        company code / default company when "Actual Company" is empty)."""
+        if not employee:
+            return request.env["asset.portal.company"]
+        return employee._asset_portal_effective_company()
+
     def _get_company(self, user, employee):
-        """The employee's company is authoritative; the user's is a fallback."""
-        return employee.company_id if employee and employee.company_id else user.company_id
+        """Company that scopes assets and picks the helpdesk team: the portal
+        company's Default Company (e.g. SBA for Auto Arab), then the
+        employee's own company (e.g. SBG), then the user's."""
+        portal_company = self._portal_company(employee)
+        if portal_company.company_id:
+            return portal_company.company_id
+        if employee and employee.company_id:
+            return employee.company_id
+        return user.company_id
 
-    def _get_scope_company(self, user, employee):
-        """Company that limits the assets offered, or False for no limit.
-        (Locations are never limited.) Employees whose portal company has
-        "See All Assets" ticked (e.g. Al Manar) see every company's assets.
-        """
-        if employee and employee.portal_company_id.portal_full_access:
+    def _full_access(self, employee):
+        """See every location, compound, unit and asset: the employee's
+        portal company has "See All", or the user is an internal asset /
+        helpdesk manager (e.g. Administrator)."""
+        user = request.env.user
+        if user._is_internal() and (
+            user.has_group("asset_management.group_asset_manager")
+            or user.has_group("helpdesk.group_helpdesk_manager")
+        ):
+            return True
+        return bool(self._portal_company(employee).portal_full_access)
+
+    @staticmethod
+    def _mode(value):
+        return "other" if value == "other" else "self"
+
+    def _is_delegate(self):
+        """User ticked "Raise Requests for Others" (Settings > Users)."""
+        return bool(request.env.user.sudo().asset_portal_delegate)
+
+    def _wide(self, employee, mode="self"):
+        """Everything visible: full access anywhere, or a delegate on the
+        "For Someone Else" tab. A delegate's own tab keeps the normal limits."""
+        if self._full_access(employee):
+            return True
+        return self._mode(mode) == "other" and self._is_delegate()
+
+    def _can_raise_for_others(self, employee):
+        """The "For Someone Else" tab: delegates and full-access users, or
+        everyone of a portal company with "Can Raise Requests for Others"."""
+        if not employee:
             return False
-        return self._get_company(user, employee)
+        if self._is_delegate() or self._full_access(employee):
+            return True
+        return bool(self._portal_company(employee).allow_on_behalf)
 
-    def _top_locations(self, scope_company=None):
-        """First level of the location picker (e.g. WATTAYAH, RUWI ...).
+    def _get_scope_company(self, user, employee, beneficiary=None, mode="self"):
+        """Company that limits the assets offered, or False for no limit.
+        Requests for a colleague show the colleague's company's assets."""
+        if self._wide(employee, mode):
+            return False
+        return self._get_company(user, beneficiary or employee)
 
-        Locations are not company-restricted: everyone sees the full tree,
-        starting at the root locations. Only assets are filtered by company
-        (see _get_assets_for_user / assets_by_location).
+    # ── Beneficiary ("For Someone Else") ─────────────────────────────────
+
+    def _remember_beneficiary(self, employee):
+        ids = list(request.session.get(SESSION_BENEFICIARIES) or [])
+        if employee.id not in ids:
+            ids = (ids + [employee.id])[-20:]
+        request.session[SESSION_BENEFICIARIES] = ids
+
+    def _get_beneficiary(self, value):
+        Employee = request.env["hr.employee"].sudo()
+        try:
+            employee_id = int(value or 0)
+        except (TypeError, ValueError):
+            return Employee
+        if not employee_id or employee_id not in (request.session.get(SESSION_BENEFICIARIES) or []):
+            return Employee
+        return Employee.browse(employee_id).exists()
+
+    def _beneficiary_payload(self, beneficiary, scope_units):
+        manager = beneficiary.parent_id
+        approvers = request.env["asset.portal.approver"]._portal_selectable(beneficiary)
+        own_units = beneficiary._asset_portal_occupied_units()
+        if scope_units is not None:
+            own_units &= scope_units
+        return {
+            "id": beneficiary.id,
+            "name": beneficiary.name,
+            "code": beneficiary.employee_code or "",
+            "company": self._portal_company(beneficiary).name or beneficiary.company_id.name or "",
+            "department": beneficiary._asset_portal_department_label() or "—",
+            "designation": beneficiary.job_title or "",
+            "manager": manager.name or "",
+            "hod": ", ".join(n for n in approvers.mapped(lambda a: a.name or a.eg_name) if n),
+            "approvers": [{"id": a.id, "label": a.display_name} for a in approvers],
+            "units": [self._unit_payload(u) for u in own_units],
+        }
+
+    # ══════════════════════════════════════════════════════════════════════
+    # Property scope
+    # ══════════════════════════════════════════════════════════════════════
+
+    def _unit_scope(self, employee, beneficiary=None, mode="self"):
+        """Units this user may raise requests for, or None for every unit.
+
+        Full access ("See All" / asset or helpdesk manager): every unit, in
+        any status. Everyone else: only the unit(s) they occupy or rent, plus
+        those of the colleague they raise a request for - possibly none.
         """
-        return request.env["asset.location"].sudo().search(
-            [("parent_id", "=", False)], order="name"
+        if self._wide(employee, mode):
+            return None
+        units = request.env["property.details"].sudo()
+        if employee:
+            units |= employee._asset_portal_occupied_units()
+        if beneficiary:
+            units |= beneficiary._asset_portal_occupied_units()
+        return units
+
+    def _asset_section_visible(self, employee, mode="self"):
+        """Occupants (without full access) only get their accommodation."""
+        if self._wide(employee, mode):
+            return True
+        return not (employee and employee._asset_portal_occupied_units())
+
+    def _unit_domain(self, scope):
+        """Every unit, whatever its status (draft, available, on rent ...)."""
+        if scope is None:
+            return []
+        return [("id", "in", scope.ids)]
+
+    @staticmethod
+    def _unit_label(unit):
+        return f"{unit.name} [{unit.property_seq}]" if unit.property_seq else unit.name
+
+    def _unit_payload(self, unit):
+        return {
+            "id": unit.id,
+            "name": self._unit_label(unit),
+            "compound_id": unit.property_project_id.id or 0,
+            "building_id": unit.subproject_id.id or 0,
+        }
+
+    def _scope_for_request(self, user, beneficiary_id=None, mode="self"):
+        employee = self._get_employee(user)
+        mode = self._mode(mode) if self._can_raise_for_others(employee) else "self"
+        beneficiary = self._get_beneficiary(beneficiary_id) if beneficiary_id and mode == "other" else None
+        return employee, beneficiary, self._unit_scope(employee, beneficiary, mode)
+
+    def _posted_unit(self, post, scope):
+        value = post.get("property_id")
+        if not (value and str(value).isdigit()):
+            return request.env["property.details"]
+        return request.env["property.details"].sudo().search(
+            self._unit_domain(scope) + [("id", "=", int(value))], limit=1
         )
 
-    def _user_top_locations(self):
-        return self._top_locations()
+    def _posted_property_assets(self, unit):
+        Asset = request.env["property.unit.asset"].sudo()
+        ids = [int(v) for v in request.httprequest.form.getlist("property_asset_ids") if str(v).isdigit()]
+        if not unit or not ids:
+            return Asset
+        return Asset.search([("id", "in", ids), ("property_id", "=", unit.id)])
+
+    # ══════════════════════════════════════════════════════════════════════
+    # Asset locations (unchanged behaviour)
+    # ══════════════════════════════════════════════════════════════════════
+
+    def _allowed_location_ids(self, scope_company):
+        """Location ids offered, or None for all (full access).
+
+        Without full access: locations of the company (asset.location's
+        Company) with everything under them, plus the locations holding the
+        company's assets - each with its parents, so the tree can be walked
+        down from the top (WATTAYAH > SBG CORPORATE CENTER)."""
+        if not scope_company:
+            return None
+        Location = request.env["asset.location"].sudo()
+        company_locs = Location.search([("company_id", "=", scope_company.id)])
+        asset_locs = request.env["account.asset"].sudo().search(
+            self._asset_domain(scope_company.id) + [("location_id", "!=", False)]
+        ).mapped("location_id")
+        ids = set(Location.search([("id", "child_of", company_locs.ids)]).ids) if company_locs else set()
+        for loc in company_locs | asset_locs:
+            ids.update(int(x) for x in (loc.parent_path or "").split("/") if x)
+        return ids
+
+    def _top_locations(self, allowed_ids=None):
+        """First level of the location picker (e.g. WATTAYAH, RUWI ...)."""
+        domain = [("parent_id", "=", False)]
+        if allowed_ids is not None:
+            domain.append(("id", "in", list(allowed_ids)))
+        return request.env["asset.location"].sudo().search(domain, order="name")
+
+    def _user_location_scope(self, user, beneficiary_id=None, mode="self"):
+        """(allowed ids or None, top locations) for this user / colleague."""
+        employee, beneficiary, _units = self._scope_for_request(user, beneficiary_id, mode)
+        mode = self._mode(mode) if self._can_raise_for_others(employee) else "self"
+        allowed = self._allowed_location_ids(self._get_scope_company(user, employee, beneficiary, mode))
+        return allowed, self._top_locations(allowed)
+
+    def _user_top_locations(self, mode="self"):
+        return self._user_location_scope(request.env.user, mode=mode)[1]
 
     @staticmethod
     def _location_chain(location, tops):
-        """Ancestors of `location`, itself included, starting at the first one
-        that is offered on the first level of the picker.
-        WATTAYAH / FORD SHOWROOM / BOILER ROOM -> [WATTAYAH, FORD SHOWROOM, BOILER ROOM]."""
+        """WATTAYAH / FORD SHOWROOM / BOILER ROOM -> [WATTAYAH, FORD SHOWROOM, BOILER ROOM]."""
         if not location:
             return location
         ids = [int(x) for x in (location.parent_path or "").split("/") if x] or [location.id]
@@ -56,88 +241,54 @@ class HelpdeskPortalTicketController(http.Controller):
         Stage = request.env["helpdesk.stage"].sudo()
         stage = Stage.search([("name", "ilike", "Waiting Manager Approval")], limit=1)
         if not stage:
-            stage = Stage.create({
-                "name": "Waiting Manager Approval",
-                "sequence": 0,
-                "fold": False,
-            })
+            stage = Stage.create({"name": "Waiting Manager Approval", "sequence": 0, "fold": False})
         return stage
 
+    def _asset_domain(self, company_id=None):
+        """Assets of a company: held in its books, or with the company as the
+        asset's "Customer / Company" (e.g. WATER COOLERS -> SBG)."""
+        if not company_id:
+            return []
+        company = request.env["res.company"].sudo().browse(company_id)
+        return ["|", ("company_id", "=", company.id),
+                ("customer_id", "child_of", company.partner_id.id)]
+
     def _get_assets_for_user(self, company_id=None):
-        """Return all assets, optionally filtered by their accounting Company."""
-        domain = []
-        if company_id:
-            domain = [("company_id", "=", company_id)]
         return request.env["account.asset"].sudo().search(
-            domain, order="name asc"
+            self._asset_domain(company_id), order="name asc"
         )
 
-    def _get_form_context(self, user, partner, post=None, error=None, error_message=None):
-        """Shared context builder for both the GET form and POST error re-render."""
-        employee = self._get_employee(user)
-        user_company = self._get_company(user, employee)
-        user_department = employee.department_id if employee else False
-        # What the employee sees as their department: the legacy HR one
-        # ("IT (10)"), which is also what filters the approver list.
-        dept_code, dept_name = employee._asset_legacy_department() if employee else (False, False)
-        if dept_code or dept_name:
-            display_department_name = (
-                f"{dept_name} ({dept_code})" if dept_name and dept_code else (dept_name or dept_code)
-            )
-        else:
-            display_department_name = user_department.name if user_department else "—"
+    def _posted_locations(self, post, allowed_ids=None, tops=None):
+        """(top, deepest) locations from the form, checked against the tree."""
+        Location = request.env["asset.location"].sudo()
+        tops = tops if tops is not None else self._top_locations(allowed_ids)
+        top = leaf = Location
+        top_id, leaf_id = post.get("location_id"), post.get("sublocation_id")
+        if top_id and str(top_id).isdigit():
+            top = Location.browse(int(top_id)).exists()
+            if top and top not in tops:
+                top = Location
+        if top and leaf_id and str(leaf_id).isdigit():
+            leaf = Location.search([("id", "=", int(leaf_id)), ("id", "child_of", top.id)], limit=1)
+            if leaf == top or (allowed_ids is not None and leaf.id not in allowed_ids):
+                leaf = Location
+        return top, leaf
 
-        scope_company = self._get_scope_company(user, employee)
-        locations = self._top_locations()
-
-        job_categories = request.env["helpdesk.job.category"].sudo().search(
-            [("active", "=", True)], order="sequence, name"
+    def _posted_asset(self, post, scope_company):
+        """Equipment from the form, only if it is one this user may pick."""
+        value = post.get("asset_id")
+        if not (value and str(value).isdigit()):
+            return request.env["account.asset"]
+        return request.env["account.asset"].sudo().search(
+            self._asset_domain(scope_company.id if scope_company else None) + [("id", "=", int(value))],
+            limit=1,
         )
-        assets = self._get_assets_for_user(scope_company.id if scope_company else None)
-        asset_location_paths = {
-            a.id: ",".join(str(i) for i in self._location_chain(a.location_id, locations).ids)
-            for a in assets
-        }
-        initial_location = request.env["asset.location"]
-        if post:
-            leaf_id = post.get("sublocation_id") or post.get("location_id")
-            if leaf_id and str(leaf_id).isdigit():
-                initial_location = initial_location.sudo().browse(int(leaf_id)).exists()
-        initial_location_path = ",".join(
-            str(i) for i in self._location_chain(initial_location, locations).ids
-        )
-        approvers = request.env["asset.portal.approver"]._portal_selectable(employee)
-        if post and post.get("portal_approver_id"):
-            selected_approver_id = str(post.get("portal_approver_id"))
-        else:
-            last = self._last_approver(partner, approvers)
-            selected_approver_id = str(last.id) if last else ""
 
-        return {
-            "user_company": user_company,
-            # What the employee recognises (e.g. Auto Arab); user_company is
-            # the Odoo company it is held under (e.g. SBA) and scopes the data.
-            "display_company_name": (
-                employee.portal_company_id.name if employee and employee.portal_company_id
-                else user_company.name
-            ),
-            "user_department": user_department,
-            "display_department_name": display_department_name,
-            "locations": locations,
-            "job_categories": job_categories,
-            "assets": assets,
-            "asset_location_paths": asset_location_paths,
-            "initial_location_path": initial_location_path,
-            "approvers": approvers,
-            "selected_approver_id": selected_approver_id,
-            "page_name": "new_ticket",
-            "error": error or {},
-            "error_message": error_message or [],
-            "post": post or {},
-        }
+    # ══════════════════════════════════════════════════════════════════════
+    # Approvers
+    # ══════════════════════════════════════════════════════════════════════
 
     def _last_approver(self, partner, approvers):
-        """Approver this employee picked on their latest request, if still listed."""
         last_ticket = request.env["helpdesk.ticket"].sudo().search(
             [("partner_id", "=", partner.id), ("portal_approver_id", "!=", False)],
             order="create_date desc", limit=1,
@@ -154,52 +305,135 @@ class HelpdeskPortalTicketController(http.Controller):
         if not approver_id:
             return False
         approvers = request.env["asset.portal.approver"]._portal_selectable(employee)
-        approver = approvers.filtered(lambda a: a.id == approver_id)
-        return approver or False
+        return approvers.filtered(lambda a: a.id == approver_id) or False
 
-    def _posted_locations(self, post):
-        """(top, deepest) locations from the form, checked against the tree:
-        the top must be offered to this user and the deepest must sit under it."""
-        Location = request.env["asset.location"].sudo()
-        top = leaf = Location
-        top_id, leaf_id = post.get("location_id"), post.get("sublocation_id")
-        if top_id and str(top_id).isdigit():
-            top = Location.browse(int(top_id)).exists()
-            if top and top not in self._user_top_locations():
-                top = Location
-        if top and leaf_id and str(leaf_id).isdigit():
-            leaf = Location.search([("id", "=", int(leaf_id)), ("id", "child_of", top.id)], limit=1)
-            if leaf == top:
-                leaf = Location
-        return top, leaf
+    # ══════════════════════════════════════════════════════════════════════
+    # Form context
+    # ══════════════════════════════════════════════════════════════════════
 
-    # ── GET ──────────────────────────────────────────────────────────────────
+    def _get_form_context(self, user, partner, mode="self", post=None, error=None, error_message=None):
+        post = post or {}
+        employee = self._get_employee(user)
+        can_other = self._can_raise_for_others(employee)
+        if mode != "other" or not can_other:
+            mode = "self"
+        beneficiary = self._get_beneficiary(post.get("beneficiary_id")) if mode == "other" else None
+        subject = beneficiary or employee  # whose department / approvers
+
+        Approver = request.env["asset.portal.approver"]
+        if mode == "self" or beneficiary:
+            approvers = Approver._portal_selectable(subject)
+        else:
+            approvers = Approver.browse()
+        if post.get("portal_approver_id"):
+            selected_approver_id = str(post.get("portal_approver_id"))
+        else:
+            last = self._last_approver(partner, approvers) if mode == "self" else False
+            selected_approver_id = str(last.id) if last else ""
+
+        # ── asset locations ──
+        show_asset_section = self._asset_section_visible(employee, mode)
+        scope_company = self._get_scope_company(user, employee, beneficiary, mode)
+        locations = (self._top_locations(self._allowed_location_ids(scope_company))
+                     if show_asset_section else request.env["asset.location"])
+        assets = (self._get_assets_for_user(scope_company.id if scope_company else None)
+                  if show_asset_section else request.env["account.asset"])
+        asset_location_paths = {
+            a.id: ",".join(str(i) for i in self._location_chain(a.location_id, locations).ids)
+            for a in assets
+        }
+        initial_location = request.env["asset.location"]
+        leaf_id = post.get("sublocation_id") or post.get("location_id")
+        if leaf_id and str(leaf_id).isdigit():
+            initial_location = initial_location.sudo().browse(int(leaf_id)).exists()
+        initial_location_path = ",".join(
+            str(i) for i in self._location_chain(initial_location, locations).ids
+        )
+
+        # ── property ──
+        unit_scope = self._unit_scope(employee, beneficiary, mode)
+        own_units = employee._asset_portal_occupied_units() if employee else request.env["property.details"]
+        initial_unit = self._posted_unit(post, unit_scope)
+        if not initial_unit and not post.get("location_type"):
+            candidates = (beneficiary._asset_portal_occupied_units() if beneficiary
+                          else own_units if mode == "self" else request.env["property.details"])
+            if unit_scope is not None:
+                candidates &= unit_scope
+            initial_unit = candidates[:1]
+        initial_property_path = ",".join(str(i) for i in [
+            initial_unit.property_project_id.id or 0,
+            initial_unit.subproject_id.id or 0,
+            initial_unit.id,
+        ]) if initial_unit else ""
+        selected_property_asset_ids = ",".join(
+            v for v in request.httprequest.form.getlist("property_asset_ids") if str(v).isdigit()
+        ) if post else ""
+
+        location_type = post.get("location_type")
+        if location_type not in ("asset", "property"):
+            location_type = "property" if (initial_unit or not show_asset_section) else "asset"
+        if not show_asset_section:
+            location_type = "property"
+
+        return {
+            "mode": mode,
+            "can_raise_for_others": can_other,
+            "employee": employee,
+            "user_company": self._get_company(user, employee),
+            "display_company_name": (
+                self._portal_company(employee).name or self._get_company(user, employee).name
+            ),
+            "full_access": self._wide(employee, mode),
+            "display_department_name": (employee._asset_portal_department_label() if employee else "") or "—",
+            "portal_companies": request.env["asset.portal.company"]._asset_portal_selectable(),
+            "beneficiary": beneficiary,
+            "beneficiary_info": self._beneficiary_payload(beneficiary, unit_scope) if beneficiary else {},
+            # locations
+            "show_asset_section": show_asset_section,
+            "restricted_units": unit_scope if unit_scope is not None else request.env["property.details"],
+            "location_type": location_type,
+            "locations": locations,
+            "assets": assets,
+            "asset_location_paths": asset_location_paths,
+            "initial_location_path": initial_location_path,
+            "initial_property_path": initial_property_path,
+            "selected_property_asset_ids": selected_property_asset_ids,
+            # request
+            "job_categories": request.env["helpdesk.job.category"].sudo().search(
+                [("active", "=", True)], order="sequence, name"),
+            "approvers": approvers,
+            "selected_approver_id": selected_approver_id,
+            "page_name": "new_ticket",
+            "error": error or {},
+            "error_message": error_message or [],
+            "post": post,
+        }
+
+    # ══════════════════════════════════════════════════════════════════════
+    # GET
+    # ══════════════════════════════════════════════════════════════════════
 
     @http.route("/my/tickets/new", auth="user", website=True, methods=["GET"])
-    def portal_new_ticket(self, **kwargs):
+    def portal_new_ticket(self, mode="self", **kwargs):
         user = request.env.user
-        partner = user.partner_id
-        if not self._get_employee(user):
+        employee = self._get_employee(user)
+        if not employee:
             return request.redirect("/my/employee/link?redirect=/my/tickets/new")
-
-        ctx = self._get_form_context(user, partner)
-        return request.render(
-            "asset_management.portal_helpdesk_ticket_form", ctx
-        )
+        # Department / designation come from the legacy HR system: refresh
+        # them when the last sync is older than a day (best effort).
+        employee._asset_portal_refresh_from_legacy(max_age_hours=24)
+        ctx = self._get_form_context(user, user.partner_id, mode=mode)
+        return request.render("asset_management.portal_helpdesk_ticket_form", ctx)
 
     def _get_helpdesk_team(self, company):
         Team = request.env["helpdesk.team"].sudo()
         team = Team.search([("company_id", "=", company.id)], limit=1)
         if not team:
-            # fall back to a company-agnostic team if you have one
             team = Team.search([("company_id", "=", False)], limit=1)
         return team
 
     def _align_partner_company(self, partner, team):
-        """Helpdesk refuses a ticket whose customer belongs to another company
-        than the ticket (= its team's company). Employees are often held under
-        one company (e.g. SBG) while their portal contact sits in another
-        (e.g. SBA), so make the contact shared (no company) in that case."""
+        """Helpdesk refuses a customer of another company than the ticket's."""
         ticket_company = team.company_id
         if partner.company_id and ticket_company and partner.company_id != ticket_company:
             _logger.info(
@@ -208,17 +442,31 @@ class HelpdeskPortalTicketController(http.Controller):
             )
             partner.sudo().company_id = False
 
-    # ── POST ─────────────────────────────────────────────────────────────────
+    # ══════════════════════════════════════════════════════════════════════
+    # POST
+    # ══════════════════════════════════════════════════════════════════════
 
     @http.route("/my/tickets/new", auth="user", website=True, methods=["POST"], csrf=True)
     def portal_new_ticket_submit(self, **post):
         user = request.env.user
         partner = user.partner_id
-        if not self._get_employee(user):
+        employee = self._get_employee(user)
+        if not employee:
             return request.redirect("/my/employee/link?redirect=/my/tickets/new")
 
-        errors = {}
-        error_message = []
+        mode = "other" if post.get("mode") == "other" and self._can_raise_for_others(employee) else "self"
+        errors, error_message = {}, []
+
+        beneficiary = request.env["hr.employee"]
+        if mode == "other":
+            beneficiary = self._get_beneficiary(post.get("beneficiary_id"))
+            if not beneficiary:
+                errors["beneficiary"] = True
+                error_message.append(_("Look up the employee you are raising this request for."))
+            elif beneficiary in employee._asset_portal_twins():
+                errors["beneficiary"] = True
+                error_message.append(_("Use the 'For Myself' tab for your own requests."))
+        subject = beneficiary or employee
 
         if not post.get("name", "").strip():
             errors["name"] = True
@@ -226,33 +474,70 @@ class HelpdeskPortalTicketController(http.Controller):
         if not post.get("description", "").strip():
             errors["description"] = True
             error_message.append(_("Description is required."))
-        if not post.get("job_category_id"):
+        category = request.env["helpdesk.job.category"].sudo().browse(
+            int(post["job_category_id"]) if str(post.get("job_category_id", "")).isdigit() else []
+        ).exists()
+        if not category:
             errors["job_category_id"] = True
             error_message.append(_("Job Category is required."))
-        employee = self._get_employee(user)
-        approver = self._resolve_approver(post.get("portal_approver_id"), employee)
-        if not approver and request.env["asset.portal.approver"]._portal_selectable(employee):
+
+        approver = self._resolve_approver(post.get("portal_approver_id"), subject) if (
+            mode == "self" or beneficiary) else False
+        if (mode == "self" or beneficiary) and not approver and \
+                request.env["asset.portal.approver"]._portal_selectable(subject):
             errors["portal_approver_id"] = True
             error_message.append(_("Please select an approver from the list."))
 
-        if errors:
-            ctx = self._get_form_context(
-                user, partner, post=post, error=errors, error_message=error_message
-            )
-            return request.render(
-                "asset_management.portal_helpdesk_ticket_form", ctx
-            )
+        # ── location ──
+        show_asset_section = self._asset_section_visible(employee, mode)
+        location_type = post.get("location_type")
+        if location_type not in ("asset", "property") or not show_asset_section:
+            location_type = "asset" if show_asset_section and location_type != "property" else "property"
 
-        employee = self._get_employee(user)
-        company = self._get_company(user, employee)
-        user_department = employee.department_id if employee else False
+        unit_scope = self._unit_scope(employee, beneficiary or None, mode)
+        unit = request.env["property.details"]
+        property_assets = request.env["property.unit.asset"]
+        top_location = leaf_location = request.env["asset.location"]
+        asset = request.env["account.asset"]
+        if location_type == "property":
+            unit = self._posted_unit(post, unit_scope)
+            if not unit:
+                errors["property_id"] = True
+                error_message.append(_("Please select the unit / property."))
+            property_assets = self._posted_property_assets(unit)
+        else:
+            asset_scope = self._get_scope_company(user, employee, beneficiary or None, mode)
+            allowed_locations = self._allowed_location_ids(asset_scope)
+            top_location, leaf_location = self._posted_locations(post, allowed_locations)
+            asset = self._posted_asset(post, asset_scope)
+            if post.get("asset_id") and not asset:
+                errors["asset_id"] = True
+                error_message.append(_("The selected equipment is not available to you."))
+
+        if errors:
+            ctx = self._get_form_context(user, partner, mode=mode, post=post,
+                                         error=errors, error_message=error_message)
+            return request.render("asset_management.portal_helpdesk_ticket_form", ctx)
+
+        # ── build the ticket ──
+        company = self._get_company(user, subject)
         team = self._get_helpdesk_team(company)
         self._align_partner_company(partner, team)
 
-        # Priority: portal sends '0','1','2','3' matching helpdesk stars
         priority = post.get("priority", "0")
-        if priority not in ("0", "1", "2", "3"):
+        if priority not in PRIORITY_LABELS:
             priority = "0"
+
+        if location_type == "property":
+            location_display = " / ".join(
+                p for p in [unit.property_project_id.name, unit.subproject_id.name, unit.name] if p)
+        else:
+            leaf = leaf_location or top_location or asset.location_id
+            location_display = " / ".join(
+                self._location_chain(leaf, self._top_locations()).mapped("name")) or (leaf.name or "")
+        if post.get("building", "").strip():
+            location_display = f"{location_display} — {post['building'].strip()}" if location_display \
+                else post["building"].strip()
 
         ticket_vals = {
             "name": post["name"].strip(),
@@ -260,86 +545,117 @@ class HelpdeskPortalTicketController(http.Controller):
             "team_id": team.id,
             "partner_id": partner.id,
             "priority": priority,
+            "portal_location_type": location_type,
+            "portal_location_display": location_display or False,
+            "portal_requested_by_id": employee.id,
+            "portal_beneficiary_id": beneficiary.id or False,
+            "portal_on_behalf": bool(beneficiary),
         }
-        if post.get("asset_id"):
-            ticket_vals["asset_id"] = int(post["asset_id"])
+        if asset:
+            ticket_vals["asset_id"] = asset.id
+        if unit:
+            ticket_vals["property_id"] = unit.id
+            ticket_vals["property_asset_ids"] = [(6, 0, property_assets.ids)]
         if approver:
             ticket_vals["portal_approver_id"] = approver.id
 
-        # helpdesk.ticket.create() routes to the selected approver, moves the ticket to
-        # "Waiting Manager Approval" and emails the approval link.
+        # create() routes to the approver (or the beneficiary's / requester's
+        # line manager), moves to "Waiting Manager Approval" and emails them.
         ticket = request.env["helpdesk.ticket"].sudo().create(ticket_vals)
-        # Company / department are trusted from the server-side user record only —
-        # never from POST — since these fields are now locked/non-editable on the form.
-        extra_vals = {
+
+        dept_code, dept_name = subject._asset_legacy_department()
+        line_vals = {
             "ticket_id": ticket.id,
             "company_id": company.id,
-            "department_id": user_department.id if user_department else False,
+            "department_id": subject.department_id.id or False,
+            "dept_code": dept_code or False,
+            "dept_name": dept_name or False,
+            "location_type": location_type,
+            "requested_by_id": employee.id,
+            "beneficiary_id": beneficiary.id or False,
+            "job_category_id": category.id,
+            "approver_id": ticket.manager_id.id or False,
         }
-        top_location, leaf_location = self._posted_locations(post)
-        if top_location:
-            extra_vals["location_id"] = top_location.id
-        if leaf_location:
-            extra_vals["sublocation_id"] = leaf_location.id
-        if post.get("building"):
-            extra_vals["building"] = post["building"].strip()
-        if post.get("job_category_id"):
-            extra_vals["job_category_id"] = int(post["job_category_id"])
-        if post.get("asset_id"):
-            extra_vals["asset_id"] = int(post["asset_id"])
-        if ticket.manager_id:
-            extra_vals["approver_id"] = ticket.manager_id.id
+        if post.get("building", "").strip():
+            line_vals["building"] = post["building"].strip()
+        if location_type == "property":
+            line_vals.update({
+                "property_id": unit.id,
+                "property_project_id": unit.property_project_id.id or False,
+                "property_subproject_id": unit.subproject_id.id or False,
+                "property_asset_ids": [(6, 0, property_assets.ids)],
+            })
+        else:
+            line_vals.update({
+                "location_id": top_location.id or False,
+                "sublocation_id": leaf_location.id or False,
+                "asset_id": asset.id or False,
+            })
+        request.env["helpdesk.portal.ticket.line"].sudo().create(line_vals)
 
-        request.env["helpdesk.portal.ticket.line"].sudo().create(extra_vals)
+        # The colleague gets the updates too.
+        if beneficiary and beneficiary.work_contact_id:
+            ticket.message_subscribe(partner_ids=beneficiary.work_contact_id.ids)
 
-        category = request.env["helpdesk.job.category"].sudo().browse(
-            int(post["job_category_id"])
-        ) if post.get("job_category_id") else False
-        asset = request.env["account.asset"].sudo().browse(
-            int(post["asset_id"])
-        ) if post.get("asset_id") else False
-
-        priority_label = {"0": "Normal", "1": "Low", "2": "High", "3": "Very High"}.get(priority, "Normal")
-
-        ticket.sudo().message_post(
+        ticket.message_post(
             body=_(
                 "Ticket submitted via portal.<br/>"
+                "<b>Requested For:</b> %(beneficiary)s<br/>"
                 "<b>Job Category:</b> %(cat)s<br/>"
+                "<b>Location:</b> %(loc)s<br/>"
                 "<b>Asset / Equipment:</b> %(asset)s<br/>"
                 "<b>Priority:</b> %(priority)s<br/>"
                 "<b>Approver:</b> %(approver)s",
-                cat=category.name if category else "—",
-                asset=asset.name if asset else "—",
-                priority=priority_label,
+                beneficiary=(f"{beneficiary.name} ({beneficiary.employee_code or ''}) — raised by {employee.name}"
+                             if beneficiary else employee.name),
+                cat=category.name,
+                loc=location_display or "—",
+                asset=", ".join((asset | property_assets).mapped("name")) if (asset or property_assets) else "—",
+                priority=PRIORITY_LABELS[priority],
                 approver=ticket._approver_display_name(),
             ),
             subtype_xmlid="mail.mt_note",
         )
+        return request.redirect(f"/my/tickets/submitted?ticket_id={ticket.id}")
 
-        return request.redirect("/my/tickets/submitted")
+    # ══════════════════════════════════════════════════════════════════════
+    # My Service Requests
+    # ══════════════════════════════════════════════════════════════════════
 
-    # ── My Service Requests ───────────────────────────────────────────────────
+    REQUEST_FILTERS = {
+        "all": ("All", []),
+        "pending": ("Waiting Approval", [("manager_approval_state", "=", "waiting_manager_approval")]),
+        "open": ("In Progress", [("manager_approval_state", "!=", "waiting_manager_approval"),
+                                 ("manager_approval_state", "!=", "denied"),
+                                 ("stage_id.fold", "=", False)]),
+        "closed": ("Closed / Denied", ["|", ("stage_id.fold", "=", True),
+                                       ("manager_approval_state", "=", "denied")]),
+    }
 
-    def _my_service_requests(self, user):
-        """Tickets this portal user raised. Read with sudo on purpose: Helpdesk's
-        own portal only shows tickets the user follows on portal-visible teams."""
-        return request.env["helpdesk.ticket"].sudo().search(
-            [("partner_id", "=", user.partner_id.id)], order="create_date desc"
+    def _my_service_requests(self, user, extra_domain=None):
+        """Read with sudo on purpose: Helpdesk's own portal only shows tickets
+        the user follows on portal-visible teams."""
+        Ticket = request.env["helpdesk.ticket"].sudo()
+        return Ticket.search(
+            Ticket._asset_portal_my_requests_domain(user) + (extra_domain or []),
+            order="create_date desc",
         )
 
     @http.route("/my/service-requests", auth="user", website=True)
-    def portal_my_service_requests(self, **kwargs):
-        tickets = self._my_service_requests(request.env.user)
+    def portal_my_service_requests(self, filterby="all", **kwargs):
+        if filterby not in self.REQUEST_FILTERS:
+            filterby = "all"
+        tickets = self._my_service_requests(request.env.user, self.REQUEST_FILTERS[filterby][1])
         return request.render("asset_management.portal_my_service_requests", {
             "tickets": tickets,
+            "filterby": filterby,
+            "filters": [(k, v[0]) for k, v in self.REQUEST_FILTERS.items()],
             "page_name": "service_requests",
         })
 
     @http.route("/my/service-requests/<int:ticket_id>", auth="user", website=True)
     def portal_my_service_request(self, ticket_id, **kwargs):
-        ticket = self._my_service_requests(request.env.user).filtered(
-            lambda t: t.id == ticket_id
-        )
+        ticket = self._my_service_requests(request.env.user, [("id", "=", ticket_id)])
         if not ticket:
             return request.redirect("/my/service-requests")
         return request.render("asset_management.portal_my_service_request", {
@@ -349,25 +665,40 @@ class HelpdeskPortalTicketController(http.Controller):
         })
 
     @http.route("/my/tickets/submitted", auth="user", website=True)
-    def portal_ticket_submitted(self, **kwargs):
-        return request.render(
-            "asset_management.portal_helpdesk_ticket_submitted", {}
-        )
+    def portal_ticket_submitted(self, ticket_id=None, **kwargs):
+        ticket = request.env["helpdesk.ticket"]
+        if ticket_id and str(ticket_id).isdigit():
+            ticket = self._my_service_requests(request.env.user, [("id", "=", int(ticket_id))])
+        return request.render("asset_management.portal_helpdesk_ticket_submitted", {"ticket": ticket})
 
-    # ── AJAX endpoints ────────────────────────────────────────────────────────
+    # ══════════════════════════════════════════════════════════════════════
+    # AJAX
+    # ══════════════════════════════════════════════════════════════════════
 
     @http.route("/my/tickets/sublocations", auth="user", type="json", methods=["POST"])
-    def sublocations(self, parent_id=None, **kwargs):
-        """Children of a location, for the next level of the picker."""
-        if not parent_id:
+    def sublocations(self, parent_id=None, beneficiary_id=None, mode=None, **kwargs):
+        """Children of a location, or the top level when parent_id is empty."""
+        user = request.env.user
+        employee, _beneficiary, _units = self._scope_for_request(user, beneficiary_id, mode)
+        if not self._asset_section_visible(employee, self._mode(mode)):
             return []
-        locs = request.env["asset.location"].sudo().search(
-            [("parent_id", "=", int(parent_id))], order="name"
-        )
-        return [{"id": l.id, "name": l.name, "has_children": bool(l.child_ids)} for l in locs]
+        allowed, tops = self._user_location_scope(user, beneficiary_id, mode)
+        if not parent_id:
+            locs = tops
+        else:
+            domain = [("parent_id", "=", int(parent_id))]
+            if allowed is not None:
+                domain.append(("id", "in", list(allowed)))
+            locs = request.env["asset.location"].sudo().search(domain, order="name")
+        return [{
+            "id": l.id,
+            "name": l.name,
+            "has_children": bool(l.child_ids if allowed is None
+                                 else l.child_ids.filtered(lambda c: c.id in allowed)),
+        } for l in locs]
 
-    def _assets_payload(self, assets):
-        tops = self._user_top_locations()
+    def _assets_payload(self, assets, tops=None):
+        tops = tops if tops is not None else self._user_top_locations()
         payload = []
         for a in assets:
             chain = self._location_chain(a.location_id, tops)
@@ -381,19 +712,105 @@ class HelpdeskPortalTicketController(http.Controller):
         return payload
 
     @http.route("/my/tickets/assets_by_location", auth="user", type="json", methods=["POST"])
-    def assets_by_location(self, location_id=None, sublocation_id=None, **kwargs):
-        """Assets at the deepest selected location and everything below it,
-        limited to the user's company (unless their portal company has
-        "See All Assets"). WATTAYAH -> all of Wattayah; + FORD
-        SHOWROOM -> the showroom incl. its Boiler Room; + BOILER ROOM -> just
-        the boiler room. Nothing selected -> all of the user's assets."""
+    def assets_by_location(self, location_id=None, sublocation_id=None, beneficiary_id=None,
+                           mode=None, **kwargs):
+        """Assets at the deepest selected location and below it, limited to
+        the company of the person the request is for (unless "See All")."""
         user = request.env.user
-        scope_company = self._get_scope_company(user, self._get_employee(user))
-        domain = []
-        if scope_company:
-            domain.append(("company_id", "=", scope_company.id))
+        employee, beneficiary, _scope = self._scope_for_request(user, beneficiary_id, mode)
+        mode = self._mode(mode) if self._can_raise_for_others(employee) else "self"
+        if not self._asset_section_visible(employee, mode):
+            return []
+        scope_company = self._get_scope_company(user, employee, beneficiary, mode)
+        domain = self._asset_domain(scope_company.id if scope_company else None)
         leaf_id = sublocation_id or location_id
         if leaf_id:
             domain.append(("location_id", "child_of", int(leaf_id)))
         assets = request.env["account.asset"].sudo().search(domain, order="name asc")
-        return self._assets_payload(assets)
+        return self._assets_payload(assets, self._top_locations(self._allowed_location_ids(scope_company)))
+
+    # ── Property cascade: Compound > Building > Unit > Unit assets ───────
+
+    @http.route("/my/tickets/property/compounds", auth="user", type="json", methods=["POST"])
+    def property_compounds(self, beneficiary_id=None, mode=None, **kwargs):
+        _employee, _beneficiary, scope = self._scope_for_request(request.env.user, beneficiary_id, mode)
+        Unit = request.env["property.details"].sudo()
+        groups = Unit._read_group(self._unit_domain(scope), ["property_project_id"])
+        compounds = [g for (g,) in groups if g]
+        result = [{"id": c.id, "name": c.name} for c in sorted(compounds, key=lambda c: c.name or "")]
+        if any(not g for (g,) in groups):
+            result.append({"id": 0, "name": _("Other Units")})
+        return result
+
+    @http.route("/my/tickets/property/buildings", auth="user", type="json", methods=["POST"])
+    def property_buildings(self, compound_id=0, beneficiary_id=None, mode=None, **kwargs):
+        _employee, _beneficiary, scope = self._scope_for_request(request.env.user, beneficiary_id, mode)
+        domain = self._unit_domain(scope) + [("property_project_id", "=", int(compound_id or 0) or False)]
+        groups = request.env["property.details"].sudo()._read_group(domain, ["subproject_id"])
+        buildings = sorted((g for (g,) in groups if g), key=lambda b: b.name or "")
+        return {
+            "buildings": [{"id": b.id, "name": b.name} for b in buildings],
+            # units straight under the compound (villas, no building)
+            "has_direct_units": any(not g for (g,) in groups),
+        }
+
+    @http.route("/my/tickets/property/units", auth="user", type="json", methods=["POST"])
+    def property_units(self, compound_id=0, building_id=0, beneficiary_id=None, mode=None, **kwargs):
+        employee, beneficiary, scope = self._scope_for_request(request.env.user, beneficiary_id, mode)
+        domain = self._unit_domain(scope) + [
+            ("property_project_id", "=", int(compound_id or 0) or False),
+            ("subproject_id", "=", int(building_id or 0) or False),
+        ]
+        units = request.env["property.details"].sudo().search(domain, order="name")
+        mine = employee._asset_portal_occupied_units() if employee else units.browse()
+        theirs = beneficiary._asset_portal_occupied_units() if beneficiary else units.browse()
+        result = []
+        for u in units:
+            name = self._unit_label(u)
+            if u in theirs:
+                name += " — " + _("their accommodation")
+            elif u in mine:
+                name += " — " + _("your accommodation")
+            result.append({"id": u.id, "name": name})
+        return result
+
+    @http.route("/my/tickets/property/assets", auth="user", type="json", methods=["POST"])
+    def property_unit_assets(self, property_id=None, beneficiary_id=None, mode=None, **kwargs):
+        _employee, _beneficiary, scope = self._scope_for_request(request.env.user, beneficiary_id, mode)
+        unit = self._posted_unit({"property_id": property_id}, scope)
+        if not unit:
+            return []
+        assets = request.env["property.unit.asset"].sudo().search([("property_id", "=", unit.id)])
+        return [{
+            "id": a.id,
+            "name": a.name,
+            "category": a.category_id.name or "",
+            "serial": a.serial_no or "",
+            "brand": " ".join(p for p in [a.brand, a.model_no] if p),
+            "condition": dict(a._fields["condition"].selection).get(a.condition, ""),
+        } for a in assets]
+
+    # ── "For Someone Else": employee lookup ──────────────────────────────
+
+    @http.route("/my/tickets/lookup_employee", auth="user", type="json", methods=["POST"])
+    def lookup_employee(self, portal_company_id=None, employee_code=None, **kwargs):
+        user = request.env.user
+        employee = self._get_employee(user)
+        if not self._can_raise_for_others(employee):
+            return {"error": _("You cannot raise requests for other employees.")}
+        try:
+            company_id = int(portal_company_id or 0)
+        except (TypeError, ValueError):
+            company_id = 0
+        portal_company = request.env["asset.portal.company"]._asset_portal_selectable().filtered(
+            lambda c: c.id == company_id)
+        try:
+            beneficiary = request.env["hr.employee"].sudo()._asset_portal_fetch_employee(
+                portal_company, employee_code)
+        except UserError as e:
+            return {"error": e.args[0]}
+        if beneficiary in employee._asset_portal_twins():
+            return {"error": _("That is your own code — use the 'For Myself' tab.")}
+        self._remember_beneficiary(beneficiary)
+        scope = self._unit_scope(employee, beneficiary, "other")
+        return {"employee": self._beneficiary_payload(beneficiary, scope)}
