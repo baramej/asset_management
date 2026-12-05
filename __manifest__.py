@@ -1,6 +1,6 @@
 {
     "name": "Asset Management",
-    "version": "1.2",
+    "version": "1.3",
     "summary": "Comprehensive Asset & CAFM Management",
     "description": """
      Standalone Asset Management app
