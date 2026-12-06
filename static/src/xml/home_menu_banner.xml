@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-inherit="web_enterprise.HomeMenu" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_apps')]" position="before">
+            <div class="o_home_support_banner alert alert-info d-flex align-items-center justify-content-center gap-2 text-center mx-auto mt-3 mb-4 shadow-sm"
+                 role="alert" style="max-width: 900px; border-radius: 10px;">
+                <i class="fa fa-life-ring fa-lg"/>
+                <span>
+                    For submitting a ticket, go to this link:
+                    <a href="https://10.3.20.26:8069/my/account" target="_blank" class="fw-bold">
+                        https://10.3.20.26:8069/my/account
+                    </a>
+                </span>
+            </div>
+        </xpath>
+    </t>
+</templates>
