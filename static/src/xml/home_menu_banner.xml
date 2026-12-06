@@ -7,8 +7,8 @@
                 <i class="fa fa-life-ring fa-lg"/>
                 <span>
                     For submitting a ticket, go to this link:
-                    <a href="https://10.3.20.26:8069/my/account" target="_blank" class="fw-bold">
-                        https://10.3.20.26:8069/my/account
+                    <a href="http://10.3.20.26:8069/my/home" target="_blank" class="fw-bold">
+                        http://10.3.20.26:8069/my/home
                     </a>
                 </span>
             </div>
