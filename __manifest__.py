@@ -73,6 +73,7 @@
             'asset_management/static/src/css/cafm_dashboard.css',
             'asset_management/static/src/js/cafm_dashboard.js',
             'asset_management/static/src/xml/cafm_dashboard.xml',
+            'asset_management/static/src/xml/home_menu_banner.xml',
         ],
     },
     "application": True,
