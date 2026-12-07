@@ -13,7 +13,10 @@ class AssetJobOrder(models.Model):
     _description = "Asset Job Order"
     _inherit = ["mail.thread", "mail.activity.mixin"]
 
-    name = fields.Char(required=True, readonly=True, default="New")
+    name = fields.Char(required=True, readonly=True, default="New", copy=False, index=True)
+
+    _name_unique = models.Constraint(
+        "UNIQUE(name)", "This Job Order number already exists.")
 
     maintenance_task_id = fields.Many2one(
         "asset.maintenance.task", required=True, ondelete="cascade"
@@ -170,14 +173,33 @@ class AssetJobOrder(models.Model):
             "target": "current",
         }
 
+    @api.model
+    def _next_job_order_number(self):
+        """Never fall back to a fixed number: if the sequence is missing,
+        archived or bound to another company, repair it and use it."""
+        Seq = self.env["ir.sequence"].sudo()
+        number = Seq.next_by_code("asset.job.order")
+        if number:
+            return number
+        seq = Seq.with_context(active_test=False).search(
+            [("code", "=", "asset.job.order")], limit=1)
+        if seq:
+            seq.write({"company_id": False, "active": True})
+        else:
+            seq = Seq.create({
+                "name": "Asset Job Order",
+                "code": "asset.job.order",
+                "prefix": "JO-",
+                "padding": 5,
+                "company_id": False,
+            })
+        return seq.next_by_id()
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             if vals.get("name", "New") == "New":
-                vals["name"] = (
-                        self.env["ir.sequence"].next_by_code("asset.job.order")
-                        or "JO-0001"
-                )
+                vals["name"] = self._next_job_order_number()
         records = super().create(vals_list)
         for rec in records:
             rec._populate_technician_log_lines()
