@@ -62,17 +62,23 @@
                                 </style>
 
                                 <!-- Tabs: For Myself / For Someone Else -->
-                                <ul class="nav nav-pills mb-4" t-if="can_raise_for_others">
+                                <ul class="nav nav-pills mb-4" t-if="can_raise_for_others or can_raise_for_office">
                                     <li class="nav-item">
                                         <a t-attf-class="nav-link #{'active' if mode == 'self' else ''}"
                                            href="/my/tickets/new">
                                             <i class="fa fa-user me-1"/>For Myself
                                         </a>
                                     </li>
-                                    <li class="nav-item">
+                                    <li class="nav-item" t-if="can_raise_for_others">
                                         <a t-attf-class="nav-link #{'active' if mode == 'other' else ''}"
                                            href="/my/tickets/new?mode=other">
                                             <i class="fa fa-users me-1"/>For Someone Else
+                                        </a>
+                                    </li>
+                                    <li class="nav-item" t-if="can_raise_for_office">
+                                        <a t-attf-class="nav-link #{'active' if mode == 'office' else ''}"
+                                           href="/my/tickets/new?mode=office">
+                                            <i class="fa fa-briefcase me-1"/>For Office
                                         </a>
                                     </li>
                                 </ul>
@@ -162,8 +168,16 @@
                                         </p>
                                     </t>
 
-                                    <!-- ═════ SECTION: Organisation (self mode) ═════ -->
+                                    <!-- ═════ SECTION: Organisation (self / office mode) ═════ -->
                                     <t t-else="">
+                                        <div t-if="mode == 'office'" class="alert alert-info d-flex align-items-start py-2 mb-3">
+                                            <i class="fa fa-briefcase me-2 mt-1"/>
+                                            <div>
+                                                <strong>Office request.</strong>
+                                                Report an issue for an office, site or property — every location,
+                                                compound, unit and asset is available here.
+                                            </div>
+                                        </div>
                                         <div class="border-bottom pb-2 mb-3">
                                             <h6 class="text-uppercase text-muted fw-bold sr-section-title">
                                                 <i class="fa fa-building me-1"/>Organisation
@@ -1005,6 +1019,7 @@
                             <h4 class="fw-bold">Request Submitted Successfully</h4>
                             <p t-if="ticket" class="mb-1">Reference <strong>#<t t-out="ticket.id"/></strong>
                                 <t t-if="ticket.portal_beneficiary_id"> for <strong t-out="ticket.portal_beneficiary_id.name"/></t>
+                                <t t-elif="ticket.portal_request_type == 'office'"> — <strong>Office request</strong></t>
                             </p>
                             <p class="text-muted">
                                 <t t-if="ticket and ticket.manager_approval_state == 'waiting_manager_approval'">
@@ -1110,6 +1125,7 @@
                                         <span t-out="ticket.portal_beneficiary_id.name"/>
                                         <small class="text-muted d-block">by <t t-out="ticket.portal_requested_by_id.name or ticket.partner_id.name"/></small>
                                     </t>
+                                    <span t-elif="ticket.portal_request_type == 'office'" class="badge text-bg-info">Office</span>
                                     <span t-else="" class="text-muted">Self</span>
                                 </td>
                                 <td>
@@ -1154,6 +1170,9 @@
                                     <strong>Requested For:</strong>
                                     <t t-out="ticket.portal_beneficiary_id.name"/>
                                     (<t t-out="ticket.portal_beneficiary_id.employee_code"/>)
+                                </p>
+                                <p class="mb-2" t-if="ticket.portal_request_type == 'office'">
+                                    <strong>Request Type:</strong> Office
                                 </p>
                                 <p class="mb-2" t-if="ticket.portal_requested_by_id">
                                     <strong>Submitted By:</strong> <t t-out="ticket.portal_requested_by_id.name"/>

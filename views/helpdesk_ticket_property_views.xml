@@ -9,7 +9,7 @@
         <field name="arch" type="xml">
             <xpath expr="//group[@name='asset_group']" position="before">
                 <group string="Service Location" name="portal_location_group"
-                       invisible="not portal_location_type and not property_id and not portal_beneficiary_id">
+                       invisible="not portal_location_type and not property_id and not portal_beneficiary_id and not portal_request_type">
                     <group>
                         <field name="portal_location_type" widget="badge"/>
                         <field name="portal_location_display"/>
@@ -19,6 +19,7 @@
                         <field name="property_asset_ids" widget="many2many_tags" invisible="not property_asset_ids"/>
                     </group>
                     <group>
+                        <field name="portal_request_type" invisible="not portal_request_type" widget="badge"/>
                         <field name="portal_requested_by_id" invisible="not portal_requested_by_id"/>
                         <field name="portal_on_behalf" invisible="not portal_on_behalf"/>
                         <field name="portal_beneficiary_id" invisible="not portal_beneficiary_id"/>
@@ -43,6 +44,9 @@
                         domain="[('portal_location_type', '=', 'asset')]"/>
                 <filter name="filter_on_behalf" string="Raised on Behalf"
                         domain="[('portal_on_behalf', '=', True)]"/>
+                <filter name="filter_office_requests" string="Office Requests"
+                        domain="[('portal_request_type', '=', 'office')]"/>
+                <filter name="group_request_type" string="Request Type" context="{'group_by': 'portal_request_type'}"/>
                 <filter name="group_compound" string="Compound" context="{'group_by': 'property_project_id'}"/>
                 <filter name="group_building" string="Building" context="{'group_by': 'property_subproject_id'}"/>
             </xpath>
@@ -59,6 +63,7 @@
                     <group>
                         <group string="Request">
                             <field name="ticket_id" readonly="1"/>
+                            <field name="request_type" readonly="1"/>
                             <field name="requested_by_id" readonly="1"/>
                             <field name="beneficiary_id" readonly="1" invisible="not beneficiary_id"/>
                             <field name="company_id" readonly="1"/>
