@@ -54,18 +54,38 @@ class HelpdeskPortalTicketController(http.Controller):
 
     @staticmethod
     def _mode(value):
-        return "other" if value == "other" else "self"
+        return value if value in ("other", "office") else "self"
+
+    def _can_raise_for_office(self, employee):
+        """"For Office" tab: only employees on the Office Request Users list
+        (Asset Management > Configuration)."""
+        return bool(employee) and request.env["asset.portal.office.user"].sudo()._is_office_employee(employee)
+
+    def _effective_mode(self, employee, value):
+        """The tab asked for, if this user may use it; otherwise "self"."""
+        mode = self._mode(value)
+        if mode == "other" and self._can_raise_for_others(employee):
+            return "other"
+        if mode == "office" and self._can_raise_for_office(employee):
+            return "office"
+        return "self"
 
     def _is_delegate(self):
         """User ticked "Raise Requests for Others" (Settings > Users)."""
         return bool(request.env.user.sudo().asset_portal_delegate)
 
     def _wide(self, employee, mode="self"):
-        """Everything visible: full access anywhere, or a delegate on the
-        "For Someone Else" tab. A delegate's own tab keeps the normal limits."""
+        """Everything visible: full access anywhere, a delegate on the
+        "For Someone Else" tab, or an office user on the "For Office" tab.
+        Their own "For Myself" tab keeps the normal limits."""
         if self._full_access(employee):
             return True
-        return self._mode(mode) == "other" and self._is_delegate()
+        mode = self._mode(mode)
+        if mode == "other":
+            return self._is_delegate()
+        if mode == "office":
+            return self._can_raise_for_office(employee)
+        return False
 
     def _can_raise_for_others(self, employee):
         """The "For Someone Else" tab: delegates and full-access users, or
@@ -166,7 +186,7 @@ class HelpdeskPortalTicketController(http.Controller):
 
     def _scope_for_request(self, user, beneficiary_id=None, mode="self"):
         employee = self._get_employee(user)
-        mode = self._mode(mode) if self._can_raise_for_others(employee) else "self"
+        mode = self._effective_mode(employee, mode)
         beneficiary = self._get_beneficiary(beneficiary_id) if beneficiary_id and mode == "other" else None
         return employee, beneficiary, self._unit_scope(employee, beneficiary, mode)
 
@@ -218,7 +238,7 @@ class HelpdeskPortalTicketController(http.Controller):
     def _user_location_scope(self, user, beneficiary_id=None, mode="self"):
         """(allowed ids or None, top locations) for this user / colleague."""
         employee, beneficiary, _units = self._scope_for_request(user, beneficiary_id, mode)
-        mode = self._mode(mode) if self._can_raise_for_others(employee) else "self"
+        mode = self._effective_mode(employee, mode)
         allowed = self._allowed_location_ids(self._get_scope_company(user, employee, beneficiary, mode))
         return allowed, self._top_locations(allowed)
 
@@ -315,20 +335,20 @@ class HelpdeskPortalTicketController(http.Controller):
         post = post or {}
         employee = self._get_employee(user)
         can_other = self._can_raise_for_others(employee)
-        if mode != "other" or not can_other:
-            mode = "self"
+        can_office = self._can_raise_for_office(employee)
+        mode = self._effective_mode(employee, mode)
         beneficiary = self._get_beneficiary(post.get("beneficiary_id")) if mode == "other" else None
         subject = beneficiary or employee  # whose department / approvers
 
         Approver = request.env["asset.portal.approver"]
-        if mode == "self" or beneficiary:
+        if mode != "other" or beneficiary:
             approvers = Approver._portal_selectable(subject)
         else:
             approvers = Approver.browse()
         if post.get("portal_approver_id"):
             selected_approver_id = str(post.get("portal_approver_id"))
         else:
-            last = self._last_approver(partner, approvers) if mode == "self" else False
+            last = self._last_approver(partner, approvers) if mode != "other" else False
             selected_approver_id = str(last.id) if last else ""
 
         # ── asset locations ──
@@ -378,6 +398,7 @@ class HelpdeskPortalTicketController(http.Controller):
         return {
             "mode": mode,
             "can_raise_for_others": can_other,
+            "can_raise_for_office": can_office,
             "employee": employee,
             "user_company": self._get_company(user, employee),
             "display_company_name": (
@@ -454,7 +475,7 @@ class HelpdeskPortalTicketController(http.Controller):
         if not employee:
             return request.redirect("/my/employee/link?redirect=/my/tickets/new")
 
-        mode = "other" if post.get("mode") == "other" and self._can_raise_for_others(employee) else "self"
+        mode = self._effective_mode(employee, post.get("mode"))
         errors, error_message = {}, []
 
         beneficiary = request.env["hr.employee"]
@@ -482,8 +503,8 @@ class HelpdeskPortalTicketController(http.Controller):
             error_message.append(_("Job Category is required."))
 
         approver = self._resolve_approver(post.get("portal_approver_id"), subject) if (
-            mode == "self" or beneficiary) else False
-        if (mode == "self" or beneficiary) and not approver and \
+            mode != "other" or beneficiary) else False
+        if (mode != "other" or beneficiary) and not approver and \
                 request.env["asset.portal.approver"]._portal_selectable(subject):
             errors["portal_approver_id"] = True
             error_message.append(_("Please select an approver from the list."))
@@ -550,6 +571,7 @@ class HelpdeskPortalTicketController(http.Controller):
             "portal_requested_by_id": employee.id,
             "portal_beneficiary_id": beneficiary.id or False,
             "portal_on_behalf": bool(beneficiary),
+            "portal_request_type": mode,
         }
         if asset:
             ticket_vals["asset_id"] = asset.id
@@ -571,6 +593,7 @@ class HelpdeskPortalTicketController(http.Controller):
             "dept_code": dept_code or False,
             "dept_name": dept_name or False,
             "location_type": location_type,
+            "request_type": mode,
             "requested_by_id": employee.id,
             "beneficiary_id": beneficiary.id or False,
             "job_category_id": category.id,
@@ -607,7 +630,8 @@ class HelpdeskPortalTicketController(http.Controller):
                 "<b>Priority:</b> %(priority)s<br/>"
                 "<b>Approver:</b> %(approver)s",
                 beneficiary=(f"{beneficiary.name} ({beneficiary.employee_code or ''}) — raised by {employee.name}"
-                             if beneficiary else employee.name),
+                             if beneficiary else
+                             f"Office — raised by {employee.name}" if mode == "office" else employee.name),
                 cat=category.name,
                 loc=location_display or "—",
                 asset=", ".join((asset | property_assets).mapped("name")) if (asset or property_assets) else "—",
@@ -680,7 +704,7 @@ class HelpdeskPortalTicketController(http.Controller):
         """Children of a location, or the top level when parent_id is empty."""
         user = request.env.user
         employee, _beneficiary, _units = self._scope_for_request(user, beneficiary_id, mode)
-        if not self._asset_section_visible(employee, self._mode(mode)):
+        if not self._asset_section_visible(employee, self._effective_mode(employee, mode)):
             return []
         allowed, tops = self._user_location_scope(user, beneficiary_id, mode)
         if not parent_id:
@@ -718,7 +742,7 @@ class HelpdeskPortalTicketController(http.Controller):
         the company of the person the request is for (unless "See All")."""
         user = request.env.user
         employee, beneficiary, _scope = self._scope_for_request(user, beneficiary_id, mode)
-        mode = self._mode(mode) if self._can_raise_for_others(employee) else "self"
+        mode = self._effective_mode(employee, mode)
         if not self._asset_section_visible(employee, mode):
             return []
         scope_company = self._get_scope_company(user, employee, beneficiary, mode)

@@ -207,6 +207,11 @@ class HelpdeskTicket(models.Model):
              "Approval goes to this employee's department / manager.",
     )
     portal_on_behalf = fields.Boolean(string="Raised on Behalf", readonly=True)
+    portal_request_type = fields.Selection(
+        [("self", "For Myself"), ("other", "For Someone Else"), ("office", "For Office")],
+        string="Request Type", readonly=True, index=True,
+        help="Portal tab the request was raised from.",
+    )
     property_project_id = fields.Many2one(
         related="property_id.property_project_id", string="Compound", store=True)
     property_subproject_id = fields.Many2one(
@@ -250,6 +255,7 @@ class HelpdeskPortalTicketLine(models.Model):
         "line_id", "asset_id", string="Unit Assets",
     )
     requested_by_id = fields.Many2one("hr.employee", string="Submitted By")
+    request_type = fields.Selection([("self", "For Myself"), ("other", "For Someone Else"), ("office", "For Office")], string="Request Type")
     beneficiary_id = fields.Many2one("hr.employee", string="Requested For")
     dept_code = fields.Char(string="Legacy Dept Code")
     dept_name = fields.Char(string="Legacy Department")

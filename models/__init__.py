@@ -24,3 +24,4 @@ from . import res_config_settings
 from . import res_partner_billing
 from . import portal_approver
 from . import portal_property_scope
+from . import portal_office_user
