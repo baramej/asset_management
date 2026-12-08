@@ -281,6 +281,8 @@ class HelpdeskTicketApprovalEmail(models.Model):
         if self.portal_beneficiary_id:
             rows.append((_("Requested For"), "%s (%s)" % (
                 self.portal_beneficiary_id.name, self.portal_beneficiary_id.employee_code or "")))
+        if self.asset_department_id:
+            rows.append((_("Department"), self.asset_department_id._asset_portal_label()))
         if self.portal_location_display:
             rows.append((_("Location"), self.portal_location_display))
         items = self.asset_id.mapped("name") + self.property_asset_ids.mapped("name")

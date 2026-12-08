@@ -218,7 +218,7 @@
                         <!-- ══════════════════════════════════════════════════
                              SECTION 2 — Billing Information
                         ══════════════════════════════════════════════════ -->
-                        <t t-if="o.billing_partner_id or o.labour_rate or o.invoice_id">
+                        <t t-if="o.billing_partner_id or o.labour_rate or o.invoice_id or o.asset_department_id">
                             <h4 class="mt-4 mb-3"
                                 style="background-color:#f8f9fa; padding:8px; border-left:4px solid #007bff;">
                                 Billing Information
@@ -226,6 +226,14 @@
                             <div class="row">
                                 <div class="col-6">
                                     <table class="table table-sm table-borderless">
+                                        <tr t-if="o.asset_department_id">
+                                            <td style="width:45%;">
+                                                <strong>Department:</strong>
+                                            </td>
+                                            <td>
+                                                <t t-out="o.asset_department_id._asset_portal_label()"/>
+                                            </td>
+                                        </tr>
                                         <tr>
                                             <td style="width:45%;">
                                                 <strong>Billing Entity:</strong>
@@ -808,6 +816,16 @@
                                 <td class="lbl">Status</td>
                                 <td>
                                     <span t-field="o.state"/>
+                                </td>
+                            </tr>
+                            <tr t-if="o.asset_department_id or o.billing_partner_id">
+                                <td class="lbl">Department</td>
+                                <td>
+                                    <t t-out="o.asset_department_id._asset_portal_label() if o.asset_department_id else '-'"/>
+                                </td>
+                                <td class="lbl">Billed to</td>
+                                <td>
+                                    <t t-out="o.billing_partner_id.name if o.billing_partner_id else '-'"/>
                                 </td>
                             </tr>
                             <tr>

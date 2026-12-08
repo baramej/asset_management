@@ -305,6 +305,20 @@ class HelpdeskPortalTicketController(http.Controller):
         )
 
     # ══════════════════════════════════════════════════════════════════════
+    # Departments ("For Office" + billing)
+    # ══════════════════════════════════════════════════════════════════════
+
+    def _office_departments(self):
+        """Departments offered on "For Office" (Employees > Departments)."""
+        return request.env["hr.department"].sudo().search([], order="code, name")
+
+    def _posted_office_department(self, post):
+        value = post.get("office_department_id")
+        if not (value and str(value).isdigit()):
+            return request.env["hr.department"]
+        return request.env["hr.department"].sudo().search([("id", "=", int(value))], limit=1)
+
+    # ══════════════════════════════════════════════════════════════════════
     # Approvers
     # ══════════════════════════════════════════════════════════════════════
 
@@ -399,6 +413,8 @@ class HelpdeskPortalTicketController(http.Controller):
             "mode": mode,
             "can_raise_for_others": can_other,
             "can_raise_for_office": can_office,
+            "office_departments": self._office_departments() if mode == "office" else request.env["hr.department"],
+            "selected_office_department_id": str(post.get("office_department_id") or ""),
             "employee": employee,
             "user_company": self._get_company(user, employee),
             "display_company_name": (
@@ -509,7 +525,7 @@ class HelpdeskPortalTicketController(http.Controller):
             errors["portal_approver_id"] = True
             error_message.append(_("Please select an approver from the list."))
 
-        # ── location ──
+        # ── location (or department, on "For Office") ──
         show_asset_section = self._asset_section_visible(employee, mode)
         location_type = post.get("location_type")
         if location_type not in ("asset", "property") or not show_asset_section:
@@ -520,7 +536,15 @@ class HelpdeskPortalTicketController(http.Controller):
         property_assets = request.env["property.unit.asset"]
         top_location = leaf_location = request.env["asset.location"]
         asset = request.env["account.asset"]
-        if location_type == "property":
+        department = subject._asset_portal_hr_department()
+        if mode == "office":
+            # No location on office requests: only the department to bill.
+            location_type = False
+            department = self._posted_office_department(post)
+            if not department:
+                errors["office_department_id"] = True
+                error_message.append(_("Please select the department."))
+        elif location_type == "property":
             unit = self._posted_unit(post, unit_scope)
             if not unit:
                 errors["property_id"] = True
@@ -549,7 +573,9 @@ class HelpdeskPortalTicketController(http.Controller):
         if priority not in PRIORITY_LABELS:
             priority = "0"
 
-        if location_type == "property":
+        if mode == "office":
+            location_display = ""
+        elif location_type == "property":
             location_display = " / ".join(
                 p for p in [unit.property_project_id.name, unit.subproject_id.name, unit.name] if p)
         else:
@@ -572,6 +598,7 @@ class HelpdeskPortalTicketController(http.Controller):
             "portal_beneficiary_id": beneficiary.id or False,
             "portal_on_behalf": bool(beneficiary),
             "portal_request_type": mode,
+            "asset_department_id": department.id or False,
         }
         if asset:
             ticket_vals["asset_id"] = asset.id
@@ -589,9 +616,9 @@ class HelpdeskPortalTicketController(http.Controller):
         line_vals = {
             "ticket_id": ticket.id,
             "company_id": company.id,
-            "department_id": subject.department_id.id or False,
-            "dept_code": dept_code or False,
-            "dept_name": dept_name or False,
+            "department_id": department.id or False,
+            "dept_code": (department.code if mode == "office" else dept_code) or False,
+            "dept_name": (department.name if mode == "office" else dept_name) or False,
             "location_type": location_type,
             "request_type": mode,
             "requested_by_id": employee.id,
@@ -608,7 +635,7 @@ class HelpdeskPortalTicketController(http.Controller):
                 "property_subproject_id": unit.subproject_id.id or False,
                 "property_asset_ids": [(6, 0, property_assets.ids)],
             })
-        else:
+        elif location_type == "asset":
             line_vals.update({
                 "location_id": top_location.id or False,
                 "sublocation_id": leaf_location.id or False,
@@ -624,6 +651,7 @@ class HelpdeskPortalTicketController(http.Controller):
             body=_(
                 "Ticket submitted via portal.<br/>"
                 "<b>Requested For:</b> %(beneficiary)s<br/>"
+                "<b>Department:</b> %(dept)s<br/>"
                 "<b>Job Category:</b> %(cat)s<br/>"
                 "<b>Location:</b> %(loc)s<br/>"
                 "<b>Asset / Equipment:</b> %(asset)s<br/>"
@@ -632,6 +660,7 @@ class HelpdeskPortalTicketController(http.Controller):
                 beneficiary=(f"{beneficiary.name} ({beneficiary.employee_code or ''}) — raised by {employee.name}"
                              if beneficiary else
                              f"Office — raised by {employee.name}" if mode == "office" else employee.name),
+                dept=department._asset_portal_label() if department else "—",
                 cat=category.name,
                 loc=location_display or "—",
                 asset=", ".join((asset | property_assets).mapped("name")) if (asset or property_assets) else "—",
