@@ -9,7 +9,7 @@
         <field name="arch" type="xml">
             <xpath expr="//group[@name='asset_group']" position="before">
                 <group string="Service Location" name="portal_location_group"
-                       invisible="not portal_location_type and not property_id and not portal_beneficiary_id and not portal_request_type">
+                       invisible="not portal_location_type and not property_id and not portal_beneficiary_id and not portal_request_type and not asset_department_id">
                     <group>
                         <field name="portal_location_type" widget="badge"/>
                         <field name="portal_location_display"/>
@@ -20,11 +20,24 @@
                     </group>
                     <group>
                         <field name="portal_request_type" invisible="not portal_request_type" widget="badge"/>
+                        <field name="asset_department_id" options="{'no_create': True}"/>
+                        <field name="asset_department_billing_id" invisible="not asset_department_billing_id"/>
                         <field name="portal_requested_by_id" invisible="not portal_requested_by_id"/>
                         <field name="portal_on_behalf" invisible="not portal_on_behalf"/>
                         <field name="portal_beneficiary_id" invisible="not portal_beneficiary_id"/>
                     </group>
                 </group>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="helpdesk_ticket_view_form_department_partner" model="ir.ui.view">
+        <field name="name">helpdesk.ticket.form.department.partner</field>
+        <field name="model">helpdesk.ticket</field>
+        <field name="inherit_id" ref="helpdesk.helpdesk_ticket_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="asset_department_id" string="Department" options="{'no_create': True}"/>
             </xpath>
         </field>
     </record>
@@ -38,6 +51,8 @@
                 <field name="property_id"/>
                 <field name="property_project_id"/>
                 <field name="portal_beneficiary_id"/>
+                <field name="asset_department_id" string="Department"
+                       filter_domain="['|', ('asset_department_id.name', 'ilike', self), ('asset_department_id.code', 'ilike', self)]"/>
                 <filter name="filter_property_requests" string="Property Requests"
                         domain="[('portal_location_type', '=', 'property')]"/>
                 <filter name="filter_asset_requests" string="Asset Location Requests"
@@ -47,6 +62,7 @@
                 <filter name="filter_office_requests" string="Office Requests"
                         domain="[('portal_request_type', '=', 'office')]"/>
                 <filter name="group_request_type" string="Request Type" context="{'group_by': 'portal_request_type'}"/>
+                <filter name="group_department" string="Department" context="{'group_by': 'asset_department_id'}"/>
                 <filter name="group_compound" string="Compound" context="{'group_by': 'property_project_id'}"/>
                 <filter name="group_building" string="Building" context="{'group_by': 'property_subproject_id'}"/>
             </xpath>

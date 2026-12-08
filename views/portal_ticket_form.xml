@@ -174,8 +174,7 @@
                                             <i class="fa fa-briefcase me-2 mt-1"/>
                                             <div>
                                                 <strong>Office request.</strong>
-                                                Report an issue for an office, site or property — every location,
-                                                compound, unit and asset is available here.
+                                                Choose the department this request is for. It is billed to that department.
                                             </div>
                                         </div>
                                         <div class="border-bottom pb-2 mb-3">
@@ -197,7 +196,51 @@
                                         </div>
                                     </t>
 
-                                    <!-- ═════ SECTION: Location ═════ -->
+                                    <!-- ═════ SECTION: Department (office mode) ═════ -->
+                                    <t t-if="mode == 'office'">
+                                        <div class="border-bottom pb-2 mb-3">
+                                            <h6 class="text-uppercase text-muted fw-bold sr-section-title">
+                                                <i class="fa fa-sitemap me-1"/>Department
+                                            </h6>
+                                        </div>
+                                        <div class="row mb-3">
+                                            <div class="col-md-8">
+                                                <label class="form-label fw-bold" for="office_department_id">
+                                                    Department <span class="text-danger">*</span>
+                                                </label>
+                                                <select name="office_department_id" id="office_department_id"
+                                                        t-att-class="'form-select is-invalid' if error.get('office_department_id') else 'form-select'">
+                                                    <option value="">— Select Department —</option>
+                                                    <t t-foreach="office_departments" t-as="dept">
+                                                        <option t-att-value="dept.id"
+                                                                t-att-data-billing="dept.invoicing_partner_id.name or ''"
+                                                                t-att-selected="selected_office_department_id == str(dept.id)">
+                                                            <t t-out="dept._asset_portal_label()"/>
+                                                        </option>
+                                                    </t>
+                                                </select>
+                                                <div class="form-text text-muted">
+                                                    <i class="fa fa-info-circle me-1"/>Search by department name or code, e.g. A2 or KIA SALES.
+                                                </div>
+                                                <div id="office_billing" class="small mt-1" style="display:none">
+                                                    <i class="fa fa-file-text-o me-1"/>Billed to: <strong id="office_billing_name"/>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="row mb-4">
+                                            <div class="col-md-8">
+                                                <label class="form-label fw-bold" for="office_building">
+                                                    Location details <span class="text-muted fw-normal">(optional)</span>
+                                                </label>
+                                                <input type="text" name="building" id="office_building" class="form-control"
+                                                       t-att-value="post.get('building', '')"
+                                                       placeholder="e.g. Head office, 2nd floor, meeting room 3"/>
+                                            </div>
+                                        </div>
+                                    </t>
+
+                                    <!-- ═════ SECTION: Location (not on "For Office") ═════ -->
+                                    <div t-attf-class="#{'d-none' if mode == 'office' else ''}" id="location_section">
                                     <div class="border-bottom pb-2 mb-3">
                                         <h6 class="text-uppercase text-muted fw-bold sr-section-title">
                                             <i class="fa fa-map-marker me-1"/>Location
@@ -344,8 +387,10 @@
                                             </label>
                                             <input type="text" name="building" id="building" class="form-control"
                                                    t-att-value="post.get('building', '')"
+                                                   t-att-disabled="'disabled' if mode == 'office' else None"
                                                    placeholder="e.g. Master bedroom, kitchen, 2nd floor near the lift"/>
                                         </div>
+                                    </div>
                                     </div>
 
                                     <!-- ═════ SECTION: Request Details ═════ -->
@@ -946,7 +991,20 @@
 
     // ══════════════ Init ════════════════════════════════════════════════
     document.addEventListener("DOMContentLoaded", function () {
-        if (levelsEl) {
+        if (MODE === "office") {
+            // Department instead of a location.
+            var deptSel = $("office_department_id");
+            var showBilling = function () {
+                var opt = deptSel.options[deptSel.selectedIndex];
+                var billing = opt && opt.value ? (opt.dataset.billing || "") : "";
+                $("office_billing_name").textContent = billing;
+                $("office_billing").style.display = billing ? "" : "none";
+            };
+            deptSel.addEventListener("change", showBilling);
+            makeSearchable(deptSel, "Search department name or code...");
+            showBilling();
+        }
+        if (levelsEl && MODE !== "office") {
             var top = levelSelect(0);
             makeSearchable(top, "Search location...");
             top.addEventListener("change", function () { onLevelChange(0); });
@@ -964,7 +1022,7 @@
 
         var propPath = (propLevels.dataset.initialPath || "").split(",").filter(function (x) { return x !== ""; })
             .map(function (x) { return parseInt(x); });
-        loadCompounds(propPath);
+        if (MODE !== "office") loadCompounds(propPath);
 
         if (MODE === "other") {
             $("btn_lookup_employee").addEventListener("click", lookupEmployee);
@@ -984,7 +1042,12 @@
         }
 
         $("portal_ticket_form").addEventListener("submit", function (ev) {
-            if ($("location_type").value === "property" && !$("property_id").value) {
+            if (MODE === "office" && !$("office_department_id").value) {
+                ev.preventDefault();
+                alert("Please select the department.");
+                return;
+            }
+            if (MODE !== "office" && $("location_type").value === "property" && !$("property_id").value) {
                 ev.preventDefault();
                 openCard("property");
                 unitSel.classList.add("is-invalid");
@@ -1125,7 +1188,10 @@
                                         <span t-out="ticket.portal_beneficiary_id.name"/>
                                         <small class="text-muted d-block">by <t t-out="ticket.portal_requested_by_id.name or ticket.partner_id.name"/></small>
                                     </t>
-                                    <span t-elif="ticket.portal_request_type == 'office'" class="badge text-bg-info">Office</span>
+                                    <t t-elif="ticket.portal_request_type == 'office'">
+                                        <span class="badge text-bg-info">Office</span>
+                                        <small class="text-muted d-block" t-if="ticket.asset_department_id" t-out="ticket.asset_department_id.name"/>
+                                    </t>
                                     <span t-else="" class="text-muted">Self</span>
                                 </td>
                                 <td>
@@ -1173,6 +1239,10 @@
                                 </p>
                                 <p class="mb-2" t-if="ticket.portal_request_type == 'office'">
                                     <strong>Request Type:</strong> Office
+                                </p>
+                                <p class="mb-2" t-if="ticket.asset_department_id">
+                                    <strong>Department:</strong>
+                                    <t t-out="ticket.asset_department_id._asset_portal_label()"/>
                                 </p>
                                 <p class="mb-2" t-if="ticket.portal_requested_by_id">
                                     <strong>Submitted By:</strong> <t t-out="ticket.portal_requested_by_id.name"/>

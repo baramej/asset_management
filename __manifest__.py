@@ -58,6 +58,7 @@
         'views/asset_portal_company_views.xml',
         'views/portal_approver_views.xml',
         'views/portal_office_user_views.xml',
+        'views/account_move_department_views.xml',
         'views/res_config_settings_views.xml',
         'views/res_partner_billing_views.xml',
         'views/portal_employee_signup_templates.xml',
