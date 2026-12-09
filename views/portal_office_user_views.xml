@@ -13,6 +13,8 @@
                 <field name="emp_code"/>
                 <field name="eg_name"/>
                 <field name="name"/>
+                <field name="department_ids" widget="many2many_tags" optional="show"
+                       placeholder="All departments" options="{'no_create': True}"/>
                 <field name="employee_id" optional="show"/>
                 <field name="user_id" optional="show"/>
                 <field name="active" column_invisible="True"/>
@@ -55,6 +57,14 @@
                             <field name="active" invisible="1"/>
                         </group>
                     </group>
+                    <group string="For Office: Allowed Departments">
+                        <field name="department_ids" widget="many2many_tags" nolabel="1" colspan="2"
+                               placeholder="Empty = all departments" options="{'no_create': True}"/>
+                        <div class="text-muted small" colspan="2">
+                            Only these departments are offered on the portal's For Office tab.
+                            Leave empty to allow every department.
+                        </div>
+                    </group>
                 </sheet>
             </form>
         </field>
@@ -72,6 +82,8 @@
                 <field name="company_code"/>
                 <filter string="No Employee Match" name="no_employee" domain="[('employee_id', '=', False)]"/>
                 <filter string="No Portal User" name="no_user" domain="[('user_id', '=', False)]"/>
+                <filter string="All Departments" name="all_departments" domain="[('department_ids', '=', False)]"/>
+                <filter string="Limited Departments" name="limited_departments" domain="[('department_ids', '!=', False)]"/>
                 <separator/>
                 <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
                 <group>
