@@ -20,7 +20,7 @@ class HrDepartment(models.Model):
     _inherit = "hr.department"
 
     # Search departments by their code as well as their name, everywhere.
-    _rec_names_search = ["complete_name", "code"]
+    _rec_names_search = ["complete_name", "code", "arms_dept_code"]
 
     def _asset_portal_label(self):
         """'A2 · KIA SALES · Saud Bahwan Group' - what the portal lists."""
@@ -36,17 +36,21 @@ class HrDepartment(models.Model):
 
     @api.model
     def _asset_find_by_code(self, code, company=None):
-        """hr.department with this code; with several matches, the one of
+        """hr.department whose accounts Code - or, failing that, ARMS Dept Code -
+        matches `code` ('010' = '10'). With several matches, the one of
         `company` wins."""
         wanted = self._asset_norm_code(code)
         if not wanted:
             return self.browse()
-        departments = self.sudo().search([("code", "!=", False)]).filtered(
-            lambda d: self._asset_norm_code(d.code) == wanted
-        )
-        if len(departments) > 1 and company:
-            departments = departments.filtered(lambda d: d.company_id == company) or departments
-        return departments[:1]
+        departments = self.sudo().search(
+            ["|", ("code", "!=", False), ("arms_dept_code", "!=", False)])
+        matches = departments.filtered(lambda d: self._asset_norm_code(d.code) == wanted)
+        if not matches:
+            matches = departments.filtered(
+                lambda d: self._asset_norm_code(d.arms_dept_code) == wanted)
+        if len(matches) > 1 and company:
+            matches = matches.filtered(lambda d: d.company_id == company) or matches
+        return matches[:1]
 
 
 class HrEmployee(models.Model):

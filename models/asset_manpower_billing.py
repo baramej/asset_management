@@ -247,9 +247,7 @@ class ManpowerImportBatch(models.Model):
 
         summary_vals = []
         for dept_code, data in groups.items():
-            department = self.env["hr.department"].search(
-                [("code", "=", dept_code)], limit=1
-            )
+            department = self.env["hr.department"]._asset_find_by_code(dept_code)
             partner = department.invoicing_partner_id if department else False
 
             mandays = data["mandays"]
@@ -332,10 +330,9 @@ class ManpowerImportLine(models.Model):
 
     @api.depends("dept_code")
     def _compute_department(self):
+        Department = self.env["hr.department"]
         for rec in self:
-            rec.department_id = self.env["hr.department"].search(
-                [("code", "=", rec.dept_code)], limit=1
-            )
+            rec.department_id = Department._asset_find_by_code(rec.dept_code)
 
     @api.depends("department_id", "department_id.invoicing_partner_id")
     def _compute_partner(self):

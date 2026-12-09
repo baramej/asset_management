@@ -219,6 +219,10 @@ class HrDepartment(models.Model):
     _inherit = "hr.department"
 
     code = fields.Char(string="Code", help="Short code for this department, e.g. IT, HR, FIN")
+    arms_dept_code = fields.Char(
+        string="ARMS Dept Code", index=True,
+        help="Department code used by ARMS. Manpower billing finds the department "
+             "by this code or by the accounts Code.")
     invoicing_partner_id = fields.Many2one(
         "res.partner",
         string="Invoicing Company",
