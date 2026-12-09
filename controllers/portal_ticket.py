@@ -308,15 +308,23 @@ class HelpdeskPortalTicketController(http.Controller):
     # Departments ("For Office" + billing)
     # ══════════════════════════════════════════════════════════════════════
 
-    def _office_departments(self):
-        """Departments offered on "For Office" (Employees > Departments)."""
-        return request.env["hr.department"].sudo().search([], order="code, name")
+    def _office_department_domain(self, employee):
+        """Departments this office user may pick: their Allowed Departments
+        (Office Request Users), or every department when that is empty."""
+        allowed = request.env["asset.portal.office.user"].sudo()._office_allowed_departments(employee)
+        return [] if allowed is None else [("id", "in", allowed.ids)]
 
-    def _posted_office_department(self, post):
+    def _office_departments(self, employee=None):
+        """Departments offered on "For Office" (Employees > Departments)."""
+        return request.env["hr.department"].sudo().search(
+            self._office_department_domain(employee), order="code, name")
+
+    def _posted_office_department(self, post, employee=None):
         value = post.get("office_department_id")
         if not (value and str(value).isdigit()):
             return request.env["hr.department"]
-        return request.env["hr.department"].sudo().search([("id", "=", int(value))], limit=1)
+        return request.env["hr.department"].sudo().search(
+            self._office_department_domain(employee) + [("id", "=", int(value))], limit=1)
 
     # ══════════════════════════════════════════════════════════════════════
     # Approvers
@@ -413,7 +421,7 @@ class HelpdeskPortalTicketController(http.Controller):
             "mode": mode,
             "can_raise_for_others": can_other,
             "can_raise_for_office": can_office,
-            "office_departments": self._office_departments() if mode == "office" else request.env["hr.department"],
+            "office_departments": self._office_departments(employee) if mode == "office" else request.env["hr.department"],
             "selected_office_department_id": str(post.get("office_department_id") or ""),
             "employee": employee,
             "user_company": self._get_company(user, employee),
@@ -540,7 +548,7 @@ class HelpdeskPortalTicketController(http.Controller):
         if mode == "office":
             # No location on office requests: only the department to bill.
             location_type = False
-            department = self._posted_office_department(post)
+            department = self._posted_office_department(post, employee)
             if not department:
                 errors["office_department_id"] = True
                 error_message.append(_("Please select the department."))

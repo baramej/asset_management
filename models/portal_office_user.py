@@ -44,6 +44,15 @@ class AssetPortalOfficeUser(models.Model):
         related="employee_id.user_id", string="Portal User", store=True,
         help="The portal account that gets the 'For Office' tab.",
     )
+    department_ids = fields.Many2many(
+        "hr.department",
+        "asset_portal_office_user_department_rel",
+        "office_user_id",
+        "department_id",
+        string="Allowed Departments",
+        help="Departments this user may pick on the portal's 'For Office' tab. "
+             "Leave empty to allow every department.",
+    )
     active = fields.Boolean(default=True)
 
     _company_emp_uniq = models.Constraint(
@@ -92,21 +101,35 @@ class AssetPortalOfficeUser(models.Model):
             rec.employee_id = rec._match_employee() or rec.employee_id
 
     @api.model
-    def _is_office_employee(self, employee):
-        """Is this employee (or another record of the same person) listed?"""
+    def _office_rows(self, employee):
+        """Office Request Users rows for this employee (or another record of
+        the same person): matched employee first, else the code number and,
+        when given, the company letter (employee synced after the import)."""
+        Rows = self.sudo()
         if not employee:
-            return False
+            return Rows.browse()
         people = employee._asset_portal_twins()
-        if self.sudo().search_count([("employee_id", "in", people.ids)], limit=1):
-            return True
-        # Not matched yet (employee synced after the list was imported):
-        # compare the code number, and the company letter when given.
+        rows = Rows.search([("employee_id", "in", people.ids)])
+        if rows:
+            return rows
         number = _number(employee.employee_code)
         if not number:
-            return False
-        rows = self.sudo().search([("emp_code", "=ilike", "%" + number)])
-        return any(
-            _number(r.emp_code) == number
+            return Rows.browse()
+        return Rows.search([("emp_code", "=ilike", "%" + number)]).filtered(
+            lambda r: _number(r.emp_code) == number
             and (not r.company_code or employee._asset_matches_legacy_code(r.company_code))
-            for r in rows
         )
+
+    @api.model
+    def _is_office_employee(self, employee):
+        """Is this employee (or another record of the same person) listed?"""
+        return bool(self._office_rows(employee))
+
+    @api.model
+    def _office_allowed_departments(self, employee):
+        """hr.department this employee may pick on "For Office", or None for
+        every department (a listed row with no Allowed Departments)."""
+        rows = self._office_rows(employee)
+        if not rows or any(not r.department_ids for r in rows):
+            return None
+        return rows.mapped("department_ids")
