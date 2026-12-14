@@ -65,6 +65,7 @@
         'views/hr_employee_portal_views.xml',
         'views/helpdesk_ticket_property_views.xml',
         'views/res_users_portal_views.xml',
+        'views/property_fm_status_views.xml',
         "data/asset_pm_cron.xml",
         "data/email_template_material_request.xml",
         "data/email_template_job_order.xml",
