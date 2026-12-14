@@ -159,6 +159,14 @@
                                                         <div class="col-sm-6 mb-1"><strong>Head of Department:</strong>
                                                             <span id="ben_hod" t-out="beneficiary_info.get('hod') or '—'"/></div>
                                                     </div>
+                                                    <!-- Accommodation (running rent / occupy contract) -->
+                                                    <div class="mt-2 pt-2 border-top">
+                                                        <div class="small fw-bold text-uppercase text-muted mb-1">
+                                                            <i class="fa fa-home me-1"/>Accommodation
+                                                        </div>
+                                                        <div id="ben_accommodation"
+                                                             t-att-data-accommodation="beneficiary_accommodation_json or '[]'"/>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -174,7 +182,8 @@
                                             <i class="fa fa-briefcase me-2 mt-1"/>
                                             <div>
                                                 <strong>Office request.</strong>
-                                                Choose the department this request is for. It is billed to that department.
+                                                Choose the department this request is for and where the work is needed.
+                                                It is billed to that department.
                                             </div>
                                         </div>
                                         <div class="border-bottom pb-2 mb-3">
@@ -227,20 +236,10 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="row mb-4">
-                                            <div class="col-md-8">
-                                                <label class="form-label fw-bold" for="office_building">
-                                                    Location details <span class="text-muted fw-normal">(optional)</span>
-                                                </label>
-                                                <input type="text" name="building" id="office_building" class="form-control"
-                                                       t-att-value="post.get('building', '')"
-                                                       placeholder="e.g. Head office, 2nd floor, meeting room 3"/>
-                                            </div>
-                                        </div>
                                     </t>
 
-                                    <!-- ═════ SECTION: Location (not on "For Office") ═════ -->
-                                    <div t-attf-class="#{'d-none' if mode == 'office' else ''}" id="location_section">
+                                    <!-- ═════ SECTION: Location (all tabs, incl. "For Office") ═════ -->
+                                    <div id="location_section">
                                     <div class="border-bottom pb-2 mb-3">
                                         <h6 class="text-uppercase text-muted fw-bold sr-section-title">
                                             <i class="fa fa-map-marker me-1"/>Location
@@ -278,7 +277,8 @@
                                                      t-att-data-initial-path="initial_location_path or ''">
                                                     <div class="col-md-4 mb-3" data-level="0">
                                                         <label class="form-label fw-bold" for="loc_level_0">Location</label>
-                                                        <select id="loc_level_0" class="form-select loc-level" data-level="0">
+                                                        <select id="loc_level_0" data-level="0"
+                                                                t-att-class="'form-select loc-level is-invalid' if error.get('location_id') else 'form-select loc-level'">
                                                             <option value="">— All Locations —</option>
                                                             <t t-foreach="locations" t-as="loc">
                                                                 <option t-att-value="loc.id"
@@ -387,7 +387,6 @@
                                             </label>
                                             <input type="text" name="building" id="building" class="form-control"
                                                    t-att-value="post.get('building', '')"
-                                                   t-att-disabled="'disabled' if mode == 'office' else None"
                                                    placeholder="e.g. Master bedroom, kitchen, 2nd floor near the lift"/>
                                         </div>
                                     </div>
@@ -935,6 +934,53 @@
         if (noneText) $("approver_none_text").textContent = noneText;
     }
 
+    // ══════════════ For Someone Else: accommodation ══════════════════════
+    function renderAccommodation(list) {
+        var box = $("ben_accommodation");
+        if (!box) return;
+        box.innerHTML = "";
+        if (!list || !list.length) {
+            var none = document.createElement("div");
+            none.className = "small text-muted";
+            none.textContent = "No running rent or accommodation contract found for this employee.";
+            box.appendChild(none);
+            return;
+        }
+        list.forEach(function (a) {
+            var item = document.createElement("div");
+            item.className = "border rounded bg-white p-2 mb-2 small";
+            var head = document.createElement("div");
+            head.className = "d-flex justify-content-between flex-wrap";
+            var title = document.createElement("strong");
+            title.textContent = [a.kind_label, a.reference].filter(Boolean).join(" · ");
+            head.appendChild(title);
+            if (a.fm_status) {
+                var badge = document.createElement("span");
+                badge.className = "badge text-bg-warning";
+                badge.textContent = a.fm_status;
+                head.appendChild(badge);
+            }
+            item.appendChild(head);
+            var rows = [
+                ["Location", [a.compound, a.building, a.unit].filter(Boolean).join(" / ")],
+                ["Type", a.accommodation_type],
+                ["Bed", a.bed],
+                ["Period", [a.start_date, a.end_date].filter(Boolean).join(" → ")],
+            ];
+            rows.forEach(function (r) {
+                if (!r[1]) return;
+                var line = document.createElement("div");
+                var label = document.createElement("span");
+                label.className = "text-muted";
+                label.textContent = r[0] + ": ";
+                line.appendChild(label);
+                line.appendChild(document.createTextNode(r[1]));
+                item.appendChild(line);
+            });
+            box.appendChild(item);
+        });
+    }
+
     // ══════════════ For Someone Else: lookup ════════════════════════════
     function lookupEmployee() {
         var btn = $("btn_lookup_employee");
@@ -970,6 +1016,7 @@
             $("ben_designation").textContent = e.designation || "—";
             $("ben_manager").textContent = e.manager || "—";
             $("ben_hod").textContent = e.hod || "—";
+            renderAccommodation(e.accommodation);
             $("beneficiary_card").style.display = "";
             setApprovers(e.approvers,
                 "No approver is set up for this department yet — the request will go to the line manager for approval.");
@@ -1004,7 +1051,7 @@
             makeSearchable(deptSel, "Search department name or code...");
             showBilling();
         }
-        if (levelsEl && MODE !== "office") {
+        if (levelsEl) {
             var top = levelSelect(0);
             makeSearchable(top, "Search location...");
             top.addEventListener("change", function () { onLevelChange(0); });
@@ -1022,9 +1069,13 @@
 
         var propPath = (propLevels.dataset.initialPath || "").split(",").filter(function (x) { return x !== ""; })
             .map(function (x) { return parseInt(x); });
-        if (MODE !== "office") loadCompounds(propPath);
+        loadCompounds(propPath);
 
         if (MODE === "other") {
+            if ($("beneficiary_id").value) {
+                try { renderAccommodation(JSON.parse($("ben_accommodation").dataset.accommodation || "[]")); }
+                catch (e) { renderAccommodation([]); }
+            }
             $("btn_lookup_employee").addEventListener("click", lookupEmployee);
             $("other_employee_code").addEventListener("keydown", function (ev) {
                 if (ev.key === "Enter") { ev.preventDefault(); lookupEmployee(); }
@@ -1047,7 +1098,14 @@
                 alert("Please select the department.");
                 return;
             }
-            if (MODE !== "office" && $("location_type").value === "property" && !$("property_id").value) {
+            if (MODE === "office" && $("location_type").value === "asset" && $("location_id")
+                    && !$("location_id").value && !$("asset_id").value) {
+                ev.preventDefault();
+                openCard("asset");
+                alert("Please select the location.");
+                return;
+            }
+            if ($("location_type").value === "property" && !$("property_id").value) {
                 ev.preventDefault();
                 openCard("property");
                 unitSel.classList.add("is-invalid");
@@ -1206,7 +1264,15 @@
                                     <span t-elif="ticket.manager_approval_state == 'denied'" class="badge text-bg-danger">Denied</span>
                                     <span t-else="" class="text-muted">—</span>
                                 </td>
-                                <td><span class="badge text-bg-light border" t-out="ticket.stage_id.name"/></td>
+                                <td>
+                                    <span class="badge text-bg-light border" t-out="ticket.stage_id.name"/>
+                                    <t t-set="upd" t-value="last_updates.get(ticket.id) or {}"/>
+                                    <small t-if="upd.get('text')" class="d-block text-muted mt-1" style="max-width:280px;white-space:normal">
+                                        <i class="fa fa-comment-o me-1"/>
+                                        <t t-if="upd.get('author')"><strong t-out="upd['author']"/>: </t>
+                                        <t t-out="upd['text']"/>
+                                    </small>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
@@ -1229,6 +1295,14 @@
                         <span class="badge text-bg-light" t-out="ticket.stage_id.name"/>
                     </div>
                     <div class="card-body p-4">
+                        <div t-if="ticket.portal_status_reason"
+                             t-attf-class="alert #{'alert-danger' if ticket.manager_approval_state == 'denied' or ticket.stage_id.fold else 'alert-info'} d-flex align-items-start">
+                            <i class="fa fa-info-circle me-2 mt-1"/>
+                            <div>
+                                <strong>Status: <t t-out="ticket.stage_id.name"/></strong>
+                                <div style="white-space:pre-line" t-out="ticket.portal_status_reason"/>
+                            </div>
+                        </div>
                         <div class="row">
                             <div class="col-md-6">
                                 <p class="mb-2"><strong>Submitted:</strong> <span t-field="ticket.create_date"/></p>
@@ -1281,6 +1355,18 @@
                         <hr/>
                         <h6 class="fw-bold">Description</h6>
                         <div t-field="ticket.description"/>
+
+                        <!-- Updates from the FM team -->
+                        <hr/>
+                        <h6 class="fw-bold"><i class="fa fa-comments-o me-1"/>Updates from the Facility Management team</h6>
+                        <p t-if="not updates" class="text-muted small mb-0">No updates yet.</p>
+                        <div t-foreach="updates" t-as="msg" class="border-start border-3 border-primary ps-3 mb-3">
+                            <div class="small text-muted mb-1">
+                                <strong t-out="msg.author_id.name or msg.email_from or ''"/> ·
+                                <span t-field="msg.date"/>
+                            </div>
+                            <div t-field="msg.body"/>
+                        </div>
                     </div>
                 </div>
             </div>

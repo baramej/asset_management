@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ═══ Flat / unit form: FM status, inspection lock, open tickets ═══ -->
+    <record id="property_details_form_view_fm_status" model="ir.ui.view">
+        <field name="name">property.details.form.fm.status</field>
+        <field name="model">property.details</field>
+        <field name="inherit_id" ref="rental_management.property_details_form_view"/>
+        <field name="arch" type="xml">
+            <!-- No contract / occupancy while the flat is under inspection -->
+            <xpath expr="//button[@name='%(rental_management.contract_wizard_action)d']" position="attributes">
+                <attribute name="invisible" add="fm_locked" separator=" or "/>
+            </xpath>
+            <xpath expr="//button[@name='action_occupy_wizard']" position="attributes">
+                <attribute name="invisible" add="fm_locked" separator=" or "/>
+            </xpath>
+
+            <xpath expr="//sheet" position="before">
+                <field name="fm_locked" invisible="1"/>
+                <field name="fm_status" invisible="1"/>
+                <div class="alert alert-warning mb-0 d-flex align-items-center" role="alert"
+                     invisible="fm_status != 'inspection'">
+                    <i class="fa fa-lock me-2"/>
+                    <div>
+                        <strong>Under Inspection - locked.</strong>
+                        This unit cannot be occupied or rented until the inspection is completed.
+                        <br/><field name="fm_status_info" readonly="1" class="d-inline"/>
+                    </div>
+                </div>
+                <div class="alert alert-info mb-0 d-flex align-items-center" role="status"
+                     invisible="fm_status != 'maintenance'">
+                    <i class="fa fa-wrench me-2"/>
+                    <div>
+                        <strong>Under Maintenance.</strong>
+                        <field name="fm_status_info" readonly="1" class="d-inline"/>
+                    </div>
+                </div>
+            </xpath>
+
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button class="oe_stat_button" type="object" name="action_view_fm_tickets"
+                        icon="fa-life-ring">
+                    <field name="fm_open_ticket_count" string="Open Tickets" widget="statinfo"/>
+                </button>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="after">
+                <widget name="web_ribbon" title="Under Inspection" bg_color="text-bg-warning"
+                        invisible="fm_status != 'inspection'"/>
+                <widget name="web_ribbon" title="Maintenance" bg_color="text-bg-info"
+                        invisible="fm_status != 'maintenance'"/>
+            </xpath>
+
+            <xpath expr="//sheet//notebook" position="inside">
+                <page string="Facility Management" name="fm_status_page">
+                    <group>
+                        <group>
+                            <field name="fm_status" widget="badge"
+                                   decoration-warning="fm_status == 'inspection'"
+                                   decoration-info="fm_status == 'maintenance'"
+                                   decoration-success="fm_status == 'free'"/>
+                            <field name="fm_lock_ticket_id" invisible="not fm_lock_ticket_id"/>
+                        </group>
+                        <group>
+                            <field name="fm_open_ticket_count"/>
+                        </group>
+                    </group>
+                    <field name="fm_open_ticket_ids" readonly="1" nolabel="1">
+                        <list create="0" delete="0">
+                            <field name="id" string="#"/>
+                            <field name="name"/>
+                            <field name="inspection_type" widget="badge"
+                                   decoration-success="inspection_type == 'move_in'"
+                                   decoration-warning="inspection_type == 'move_out'"/>
+                            <field name="stage_id"/>
+                            <field name="manager_approval_state" optional="show"/>
+                            <field name="user_id" optional="show"/>
+                            <field name="maintenance_task_id" optional="show"/>
+                            <field name="create_date" string="Opened"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="property_details_list_view_fm_status" model="ir.ui.view">
+        <field name="name">property.details.list.fm.status</field>
+        <field name="model">property.details</field>
+        <field name="inherit_id" ref="rental_management.property_details_list_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='stage']" position="after">
+                <field name="fm_status" widget="badge" optional="show"
+                       decoration-warning="fm_status == 'inspection'"
+                       decoration-info="fm_status == 'maintenance'"
+                       invisible="fm_status == 'free'"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="property_details_search_view_fm_status" model="ir.ui.view">
+        <field name="name">property.details.search.fm.status</field>
+        <field name="model">property.details</field>
+        <field name="inherit_id" ref="rental_management.property_details_search_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//search" position="inside">
+                <separator/>
+                <filter string="Under Inspection (Locked)" name="fm_under_inspection"
+                        domain="[('fm_status', '=', 'inspection')]"/>
+                <filter string="Under Maintenance" name="fm_under_maintenance"
+                        domain="[('fm_status', '=', 'maintenance')]"/>
+                <filter string="FM Status" name="group_by_fm_status" context="{'group_by': 'fm_status'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- ═══ Helpdesk ticket: note shown to the requester on the portal ═══ -->
+    <record id="helpdesk_ticket_view_form_portal_status_note" model="ir.ui.view">
+        <field name="name">helpdesk.ticket.form.portal.status.note</field>
+        <field name="model">helpdesk.ticket</field>
+        <field name="inherit_id" ref="asset_management.helpdesk_ticket_view_form_asset_inherit"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='asset_group']" position="after">
+                <group string="Note to Requester (shown on the portal)" name="portal_status_note_group">
+                    <field name="portal_status_reason" nolabel="1" colspan="2"
+                           placeholder="e.g. Cancelled - duplicate of #1234 / On hold - waiting for spare part / Accepted, technician visit on Tuesday"/>
+                    <div class="text-muted small" colspan="2">
+                        <i class="fa fa-info-circle me-1"/>
+                        Messages sent with <b>Send message</b> in the chatter are also shown to the requester;
+                        <b>Log note</b> stays internal.
+                    </div>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>
