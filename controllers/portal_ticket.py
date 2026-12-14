@@ -1,3 +1,4 @@
+import json
 import logging
 
 from odoo import http, _
@@ -138,6 +139,8 @@ class HelpdeskPortalTicketController(http.Controller):
             "hod": ", ".join(n for n in approvers.mapped(lambda a: a.name or a.eg_name) if n),
             "approvers": [{"id": a.id, "label": a.display_name} for a in approvers],
             "units": [self._unit_payload(u) for u in own_units],
+            # Running rent / occupy contracts from rental_management
+            "accommodation": beneficiary._asset_portal_accommodation_details(),
         }
 
     # ══════════════════════════════════════════════════════════════════════
@@ -394,6 +397,7 @@ class HelpdeskPortalTicketController(http.Controller):
 
         # ── property ──
         unit_scope = self._unit_scope(employee, beneficiary, mode)
+        beneficiary_info = self._beneficiary_payload(beneficiary, unit_scope) if beneficiary else {}
         own_units = employee._asset_portal_occupied_units() if employee else request.env["property.details"]
         initial_unit = self._posted_unit(post, unit_scope)
         if not initial_unit and not post.get("location_type"):
@@ -432,7 +436,8 @@ class HelpdeskPortalTicketController(http.Controller):
             "display_department_name": (employee._asset_portal_department_label() if employee else "") or "—",
             "portal_companies": request.env["asset.portal.company"]._asset_portal_selectable(),
             "beneficiary": beneficiary,
-            "beneficiary_info": self._beneficiary_payload(beneficiary, unit_scope) if beneficiary else {},
+            "beneficiary_info": beneficiary_info,
+            "beneficiary_accommodation_json": json.dumps(beneficiary_info.get("accommodation") or []),
             # locations
             "show_asset_section": show_asset_section,
             "restricted_units": unit_scope if unit_scope is not None else request.env["property.details"],
@@ -546,13 +551,12 @@ class HelpdeskPortalTicketController(http.Controller):
         asset = request.env["account.asset"]
         department = subject._asset_portal_hr_department()
         if mode == "office":
-            # No location on office requests: only the department to bill.
-            location_type = False
+            # Office requests: the department to bill + where the work is.
             department = self._posted_office_department(post, employee)
             if not department:
                 errors["office_department_id"] = True
                 error_message.append(_("Please select the department."))
-        elif location_type == "property":
+        if location_type == "property":
             unit = self._posted_unit(post, unit_scope)
             if not unit:
                 errors["property_id"] = True
@@ -566,6 +570,9 @@ class HelpdeskPortalTicketController(http.Controller):
             if post.get("asset_id") and not asset:
                 errors["asset_id"] = True
                 error_message.append(_("The selected equipment is not available to you."))
+            if mode == "office" and not top_location and not asset:
+                errors["location_id"] = True
+                error_message.append(_("Please select the location."))
 
         if errors:
             ctx = self._get_form_context(user, partner, mode=mode, post=post,
@@ -581,9 +588,7 @@ class HelpdeskPortalTicketController(http.Controller):
         if priority not in PRIORITY_LABELS:
             priority = "0"
 
-        if mode == "office":
-            location_display = ""
-        elif location_type == "property":
+        if location_type == "property":
             location_display = " / ".join(
                 p for p in [unit.property_project_id.name, unit.subproject_id.name, unit.name] if p)
         else:
@@ -709,6 +714,7 @@ class HelpdeskPortalTicketController(http.Controller):
         tickets = self._my_service_requests(request.env.user, self.REQUEST_FILTERS[filterby][1])
         return request.render("asset_management.portal_my_service_requests", {
             "tickets": tickets,
+            "last_updates": {t.id: t._asset_portal_last_update() for t in tickets},
             "filterby": filterby,
             "filters": [(k, v[0]) for k, v in self.REQUEST_FILTERS.items()],
             "page_name": "service_requests",
@@ -722,6 +728,7 @@ class HelpdeskPortalTicketController(http.Controller):
         return request.render("asset_management.portal_my_service_request", {
             "ticket": ticket,
             "line": ticket.portal_line_ids[:1],
+            "updates": ticket._asset_portal_updates(),
             "page_name": "service_requests",
         })
 
