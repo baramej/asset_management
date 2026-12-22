@@ -52,6 +52,7 @@
         'report/report_job_order.xml',
         "report/inspection_report.xml",
         "views/asset_menu.xml",
+        "wizard/mis_report_wizard_views.xml",
         "views/flat_checklist_views.xml",
         'data/helpdesk_job_categories.xml',
         'views/portal_ticket_form.xml',
