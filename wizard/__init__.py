@@ -7,3 +7,4 @@ from . import maintenance_task_team_wizard
 from . import asset_schedule_task_wizard
 from . import property_inspection_wizard
 from . import inspection_report_wizard
+from . import mis_report_wizard

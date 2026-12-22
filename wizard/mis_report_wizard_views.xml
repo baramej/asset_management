@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="asset_mis_report_wizard_form" model="ir.ui.view">
+        <field name="name">asset.mis.report.wizard.form</field>
+        <field name="model">asset.mis.report.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Report">
+                <header>
+                    <button name="action_view" string="View Report" type="object" class="btn-primary"
+                            icon="fa-eye" invisible="state == 'result'"/>
+                    <button name="action_excel" string="Download Excel" type="object"
+                            icon="fa-file-excel-o" class="btn-secondary"/>
+                    <button name="action_back" string="Change Filters" type="object" icon="fa-filter"
+                            invisible="state != 'result'"/>
+                    <field name="state" invisible="1"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="report_type" readonly="state == 'result'"/></h1>
+                    </div>
+
+                    <!-- Result -->
+                    <div invisible="state != 'result'">
+                        <field name="result_html" nolabel="1"/>
+                    </div>
+
+                    <!-- Filters -->
+                    <div invisible="state == 'result'">
+                        <group>
+                            <group string="Period">
+                                <field name="date_from"/>
+                                <field name="date_to"/>
+                            </group>
+                            <group string="Output">
+                                <field name="group_by"/>
+                                <field name="status_filter" invisible="report_type not in ('job_cost', 'tickets', 'materials', 'billing', 'manpower')"/>
+                                <field name="outsourced_filter" invisible="report_type not in ('mis', 'job_cost')"/>
+                                <field name="include_draft_invoices" invisible="report_type != 'billing'"/>
+                            </group>
+                        </group>
+                        <group>
+                            <group string="Organisation">
+                                <field name="company_ids" widget="many2many_tags"
+                                       invisible="report_type == 'manpower'"
+                                       options="{'no_create': True}"/>
+                                <field name="department_ids" widget="many2many_tags"
+                                       invisible="report_type == 'receipts'"
+                                       options="{'no_create': True}"/>
+                                <field name="partner_ids" widget="many2many_tags"
+                                       invisible="report_type not in ('mis', 'job_cost', 'billing', 'manpower')" options="{'no_create': True}"/>
+                            </group>
+                            <group string="Location" invisible="report_type not in ('mis', 'job_cost', 'tickets', 'materials', 'technician')">
+                                <field name="location_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                                <field name="compound_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                                <field name="property_building_ids" widget="many2many_tags"
+                                       options="{'no_create': True}"/>
+                            </group>
+                        </group>
+                        <group>
+                            <group string="Work" invisible="report_type not in ('mis', 'job_cost', 'tickets', 'materials', 'technician')">
+                                <field name="team_ids" widget="many2many_tags"
+                                       invisible="report_type not in ('mis', 'job_cost', 'materials', 'technician')" options="{'no_create': True}"/>
+                                <field name="employee_ids" widget="many2many_tags"
+                                       invisible="report_type not in ('mis', 'job_cost', 'tickets', 'materials', 'technician')" options="{'no_create': True}"/>
+                                <field name="job_category_ids" widget="many2many_tags"
+                                       options="{'no_create': True}"/>
+                                <field name="helpdesk_team_ids" widget="many2many_tags"
+                                       invisible="report_type not in ('mis', 'job_cost', 'tickets', 'technician')" options="{'no_create': True}"/>
+                                <field name="service_type" invisible="report_type not in ('mis', 'job_cost', 'materials', 'technician')"/>
+                                <field name="maintenance_type" invisible="report_type not in ('mis', 'job_cost', 'materials', 'technician')"/>
+                                <field name="request_type" invisible="report_type not in ('mis', 'job_cost', 'tickets')"/>
+                            </group>
+                            <group string="Items" invisible="report_type not in ('mis', 'job_cost', 'tickets', 'materials', 'receipts')">
+                                <field name="asset_ids" widget="many2many_tags"
+                                       invisible="report_type not in ('mis', 'job_cost', 'tickets', 'materials')" options="{'no_create': True}"/>
+                                <field name="product_ids" widget="many2many_tags"
+                                       invisible="report_type not in ('materials', 'receipts')" options="{'no_create': True}"/>
+                            </group>
+                        </group>
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <menuitem id="menu_asset_mis_reports_root"
+              name="Reports"
+              parent="asset_management.menu_asset_mgmt_root"
+              sequence="58"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager,asset_management.group_asset_storekeeper"/>
+
+    <record id="action_asset_report_mis" model="ir.actions.act_window">
+        <field name="name">MIS Summary (KPIs)</field>
+        <field name="res_model">asset.mis.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="asset_mis_report_wizard_form"/>
+        <field name="target">current</field>
+        <field name="context">{'default_report_type': 'mis', 'default_group_by': 'department'}</field>
+    </record>
+    <menuitem id="menu_asset_report_mis" name="MIS Summary (KPIs)" parent="menu_asset_mis_reports_root"
+              action="action_asset_report_mis" sequence="10"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager"/>
+
+    <record id="action_asset_report_job_cost" model="ir.actions.act_window">
+        <field name="name">Job Orders &amp; Maintenance Cost</field>
+        <field name="res_model">asset.mis.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="asset_mis_report_wizard_form"/>
+        <field name="target">current</field>
+        <field name="context">{'default_report_type': 'job_cost', 'default_group_by': 'none'}</field>
+    </record>
+    <menuitem id="menu_asset_report_job_cost" name="Job Orders &amp; Maintenance Cost" parent="menu_asset_mis_reports_root"
+              action="action_asset_report_job_cost" sequence="20"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager"/>
+
+    <record id="action_asset_report_tickets" model="ir.actions.act_window">
+        <field name="name">Helpdesk Tickets</field>
+        <field name="res_model">asset.mis.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="asset_mis_report_wizard_form"/>
+        <field name="target">current</field>
+        <field name="context">{'default_report_type': 'tickets', 'default_group_by': 'none'}</field>
+    </record>
+    <menuitem id="menu_asset_report_tickets" name="Helpdesk Tickets" parent="menu_asset_mis_reports_root"
+              action="action_asset_report_tickets" sequence="30"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager"/>
+
+    <record id="action_asset_report_materials" model="ir.actions.act_window">
+        <field name="name">Materials Used / Requested</field>
+        <field name="res_model">asset.mis.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="asset_mis_report_wizard_form"/>
+        <field name="target">current</field>
+        <field name="context">{'default_report_type': 'materials', 'default_group_by': 'none'}</field>
+    </record>
+    <menuitem id="menu_asset_report_materials" name="Materials Used / Requested" parent="menu_asset_mis_reports_root"
+              action="action_asset_report_materials" sequence="40"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager,asset_management.group_asset_storekeeper"/>
+
+    <record id="action_asset_report_receipts" model="ir.actions.act_window">
+        <field name="name">AS400 Stock Receipts</field>
+        <field name="res_model">asset.mis.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="asset_mis_report_wizard_form"/>
+        <field name="target">current</field>
+        <field name="context">{'default_report_type': 'receipts', 'default_group_by': 'none'}</field>
+    </record>
+    <menuitem id="menu_asset_report_receipts" name="AS400 Stock Receipts" parent="menu_asset_mis_reports_root"
+              action="action_asset_report_receipts" sequence="50"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager,asset_management.group_asset_storekeeper"/>
+
+    <record id="action_asset_report_billing" model="ir.actions.act_window">
+        <field name="name">Billed Services (Invoices)</field>
+        <field name="res_model">asset.mis.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="asset_mis_report_wizard_form"/>
+        <field name="target">current</field>
+        <field name="context">{'default_report_type': 'billing', 'default_group_by': 'none'}</field>
+    </record>
+    <menuitem id="menu_asset_report_billing" name="Billed Services (Invoices)" parent="menu_asset_mis_reports_root"
+              action="action_asset_report_billing" sequence="60"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager"/>
+
+    <record id="action_asset_report_manpower" model="ir.actions.act_window">
+        <field name="name">Manpower Supply Cost</field>
+        <field name="res_model">asset.mis.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="asset_mis_report_wizard_form"/>
+        <field name="target">current</field>
+        <field name="context">{'default_report_type': 'manpower', 'default_group_by': 'none'}</field>
+    </record>
+    <menuitem id="menu_asset_report_manpower" name="Manpower Supply Cost" parent="menu_asset_mis_reports_root"
+              action="action_asset_report_manpower" sequence="70"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager"/>
+
+    <record id="action_asset_report_technician" model="ir.actions.act_window">
+        <field name="name">Technician Hours</field>
+        <field name="res_model">asset.mis.report.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="asset_mis_report_wizard_form"/>
+        <field name="target">current</field>
+        <field name="context">{'default_report_type': 'technician', 'default_group_by': 'none'}</field>
+    </record>
+    <menuitem id="menu_asset_report_technician" name="Technician Hours" parent="menu_asset_mis_reports_root"
+              action="action_asset_report_technician" sequence="80"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager"/>
+</odoo>
