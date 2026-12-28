@@ -45,7 +45,7 @@
                         string="Schedule Task"
                         type="object"
                         class="btn-primary"
-                        invisible="maintenance_task_id != False"
+                        invisible="maintenance_task_id != False or manager_approval_state in ('waiting_manager_approval', 'denied')"
                         groups="asset_management.group_asset_ticket_manager,asset_management.group_asset_manager"/>
 
 

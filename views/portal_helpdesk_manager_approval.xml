@@ -3,6 +3,9 @@
     <template id="portal_helpdesk_manager_approval" name="Helpdesk Ticket — Manager Approval">
         <t t-call="portal.portal_layout">
             <div class="container mt-4 mb-5">
+                <a t-if="not request.env.user._is_public()" href="/my/approvals" class="btn btn-link px-0 mb-2">
+                    <i class="fa fa-arrow-left me-1"/>Waiting for Your Approval
+                </a>
                 <div class="card shadow-sm">
                     <div class="card-header text-white" style="background-color:#1a1a2e;">
                         <h3 class="mb-0">
@@ -139,6 +142,76 @@
 
                     </div><!-- /card-body -->
                 </div><!-- /card -->
+            </div>
+        </t>
+    </template>
+
+    <!-- ── Waiting for Your Approval: list ─────────────────────────────────── -->
+    <template id="portal_my_approvals" name="Waiting for Your Approval">
+        <t t-call="portal.portal_layout">
+            <div class="container mt-4 mb-5">
+                <h4 class="mb-3">Waiting for Your Approval</h4>
+                <ul class="nav nav-pills mb-3">
+                    <li class="nav-item" t-foreach="tabs" t-as="tab">
+                        <a t-attf-class="nav-link py-1 #{'active' if filterby == tab[0] else ''}"
+                           t-attf-href="/my/approvals?filterby=#{tab[0]}">
+                            <t t-out="tab[1]"/>
+                            <span class="badge rounded-pill text-bg-light border ms-1" t-out="counts.get(tab[0], 0)"/>
+                        </a>
+                    </li>
+                </ul>
+                <t t-if="not tickets">
+                    <div class="alert alert-info">
+                        <t t-if="filterby == 'waiting'">Nothing is waiting for your approval.</t>
+                        <t t-else="">No requests here.</t>
+                    </div>
+                </t>
+                <div t-else="" class="table-responsive">
+                    <table class="table table-hover align-middle bg-white shadow-sm rounded">
+                        <thead class="table-light">
+                            <tr>
+                                <th>#</th>
+                                <th>Subject</th>
+                                <th>Requested By</th>
+                                <th>For</th>
+                                <th>Location</th>
+                                <th>Submitted</th>
+                                <th>Approval</th>
+                                <th/>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="tickets" t-as="ticket">
+                                <t t-set="review_url" t-value="'/helpdesk/ticket/%s/manager-review?token=%s' % (ticket.id, ticket.approval_access_token or '')"/>
+                                <td><a t-att-href="review_url">#<t t-out="ticket.id"/></a></td>
+                                <td><a t-att-href="review_url" t-out="ticket.name"/></td>
+                                <td t-out="ticket.portal_requested_by_id.name or ticket.partner_id.name or '—'"/>
+                                <td>
+                                    <t t-if="ticket.portal_beneficiary_id" t-out="ticket.portal_beneficiary_id.name"/>
+                                    <t t-elif="ticket.portal_request_type == 'office'">
+                                        <span class="badge text-bg-info">Office</span>
+                                        <small class="text-muted d-block" t-if="ticket.asset_department_id" t-out="ticket.asset_department_id.name"/>
+                                    </t>
+                                    <span t-else="" class="text-muted">Self</span>
+                                </td>
+                                <td><small t-out="ticket.portal_location_display or '—'"/></td>
+                                <td><span t-field="ticket.create_date" t-options="{'widget': 'datetime'}"/></td>
+                                <td>
+                                    <span t-if="ticket.manager_approval_state == 'waiting_manager_approval'" class="badge text-bg-warning">Waiting</span>
+                                    <span t-elif="ticket.manager_approval_state == 'approved'" class="badge text-bg-success">Approved</span>
+                                    <span t-elif="ticket.manager_approval_state == 'denied'" class="badge text-bg-danger">Denied</span>
+                                </td>
+                                <td class="text-end">
+                                    <a t-att-href="review_url"
+                                       t-attf-class="btn btn-sm #{'btn-primary' if ticket.manager_approval_state == 'waiting_manager_approval' else 'btn-outline-secondary'}">
+                                        <t t-if="ticket.manager_approval_state == 'waiting_manager_approval'">Review &amp; Decide</t>
+                                        <t t-else="">View</t>
+                                    </a>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </t>
     </template>

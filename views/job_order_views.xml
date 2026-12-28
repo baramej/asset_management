@@ -302,33 +302,30 @@
                         </page>
 
                         <page string="Materials" name="materials">
+                            <field name="material_requested_count" invisible="1"/>
+                            <field name="material_to_collect_count" invisible="1"/>
+                            <!-- Quick actions for the storekeeper: no scrolling to the row buttons -->
+                            <div class="d-flex flex-wrap gap-2 mb-2"
+                                 invisible="not material_requested_count and not material_to_collect_count">
+                                <button name="action_approve_all_materials"
+                                        type="object"
+                                        icon="fa-check"
+                                        class="btn btn-success"
+                                        invisible="not material_requested_count"
+                                        groups="asset_management.group_asset_storekeeper">
+                                    <span>Approve All Requested (<field name="material_requested_count" class="d-inline"/>)</span>
+                                </button>
+                                <button name="action_collect_all_materials"
+                                        type="object"
+                                        icon="fa-sign-in"
+                                        class="btn btn-primary"
+                                        invisible="not material_to_collect_count">
+                                    <span>Mark All Collected (<field name="material_to_collect_count" class="d-inline"/>)</span>
+                                </button>
+                            </div>
                             <field name="material_line_ids">
                                 <list editable="bottom">
                                     <field name="product_id"/>
-                                    <field name="is_consumable"
-                                           string="Consumable"
-                                           widget="boolean_toggle"
-                                           readonly="1"
-                                           decoration-success="is_consumable == True"
-                                           decoration-warning="is_consumable == False"/>
-                                    <field name="description"/>
-                                    <field name="quantity_requested" string="Qty Planned"/>
-                                    <field name="quantity_used"
-                                           string="Qty Used"
-                                           invisible="approval_state not in ('collected', 'consumed', 'pending_return', 'returned', 'consumed')"/>
-                                    <field name="uom_id" readonly="1"/>
-                                    <field name="on_hand_qty" readonly="1"/>
-                                    <field name="qty_reserved"
-                                           string="Reserved"
-                                           readonly="1"
-                                           decoration-success="qty_reserved >= quantity_requested"
-                                           decoration-warning="qty_reserved &gt; 0 and qty_reserved &lt; quantity_requested"
-                                           decoration-danger="qty_reserved == 0 and approval_state == 'approved'"/>
-                                    <field name="picking_id"
-                                           string="Reservation"
-                                           readonly="1"
-                                           optional="show"/>
-                                    <field name="source" readonly="1" optional="show"/>
                                     <field name="approval_state"
                                            widget="badge"
                                            decoration-info="approval_state == 'requested'"
@@ -338,8 +335,7 @@
                                            decoration-muted="approval_state == 'returned'"
                                            decoration-secondary="approval_state == 'pending_return'"
                                            readonly="1"/>
-                                    <field name="approved_by" readonly="1" optional="show"/>
-                                    <field name="rejection_reason" readonly="1" optional="show"/>
+                                    <!-- Row actions right after the product, always visible -->
                                     <button name="action_approve"
                                             string="Approve"
                                             type="object"
@@ -375,6 +371,32 @@
                                             invisible="approval_state != 'pending_return'"
                                             title="Confirm equipment has been returned to store"
                                             groups="asset_management.group_asset_storekeeper"/>
+                                    <field name="quantity_requested" string="Qty Planned"/>
+                                    <field name="quantity_used"
+                                           string="Qty Used"
+                                           invisible="approval_state not in ('collected', 'consumed', 'pending_return', 'returned')"/>
+                                    <field name="uom_id" readonly="1"/>
+                                    <field name="on_hand_qty" readonly="1"/>
+                                    <field name="description" optional="show"/>
+                                    <field name="is_consumable"
+                                           string="Consumable"
+                                           widget="boolean_toggle"
+                                           readonly="1"
+                                           optional="hide"/>
+                                    <field name="qty_reserved"
+                                           string="Reserved"
+                                           readonly="1"
+                                           optional="hide"
+                                           decoration-success="qty_reserved >= quantity_requested"
+                                           decoration-warning="qty_reserved &gt; 0 and qty_reserved &lt; quantity_requested"
+                                           decoration-danger="qty_reserved == 0 and approval_state == 'approved'"/>
+                                    <field name="picking_id"
+                                           string="Reservation"
+                                           readonly="1"
+                                           optional="hide"/>
+                                    <field name="source" readonly="1" optional="hide"/>
+                                    <field name="approved_by" readonly="1" optional="hide"/>
+                                    <field name="rejection_reason" readonly="1" optional="hide"/>
                                 </list>
                             </field>
                         </page>
@@ -738,6 +760,76 @@
             <p>Job Orders with equipment awaiting return to store will appear here.</p>
         </field>
     </record>
+
+    <!-- Storekeeper: job orders waiting for material approval / collection -->
+    <record id="view_asset_job_order_material_list" model="ir.ui.view">
+        <field name="name">asset.job.order.material.list</field>
+        <field name="model">asset.job.order</field>
+        <field name="priority">40</field>
+        <field name="arch" type="xml">
+            <list string="Material Approvals" create="0" default_order="create_date asc">
+                <field name="name"/>
+                <field name="create_date" string="Requested On" widget="date"/>
+                <field name="helpdesk_ticket_id" optional="show"/>
+                <field name="asset_id" optional="show"/>
+                <field name="maintenance_team_id" optional="show"/>
+                <field name="assigned_user_id" string="Technician" optional="show"/>
+                <field name="material_requested_count" string="To Approve"
+                       decoration-warning="material_requested_count &gt; 0"/>
+                <field name="material_to_collect_count" string="To Collect"
+                       decoration-info="material_to_collect_count &gt; 0"/>
+                <field name="state" widget="badge"/>
+                <button name="action_approve_all_materials" string="Approve All" type="object"
+                        icon="fa-check" class="btn-success btn-sm"
+                        invisible="not material_requested_count"
+                        groups="asset_management.group_asset_storekeeper"/>
+                <button name="action_collect_all_materials" string="Collect All" type="object"
+                        icon="fa-sign-in" class="btn-primary btn-sm"
+                        invisible="not material_to_collect_count"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_asset_job_order_material_approval" model="ir.actions.act_window">
+        <field name="name">Materials to Approve</field>
+        <field name="res_model">asset.job.order</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_asset_job_order_material_list')}),
+            (0, 0, {'view_mode': 'form'})]"/>
+        <field name="search_view_id" ref="view_asset_job_order_search"/>
+        <field name="domain">[('material_requested_count', '&gt;', 0)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No material request is waiting for approval</p>
+        </field>
+    </record>
+
+    <record id="action_asset_job_order_material_collect" model="ir.actions.act_window">
+        <field name="name">Materials to Collect</field>
+        <field name="res_model">asset.job.order</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_asset_job_order_material_list')}),
+            (0, 0, {'view_mode': 'form'})]"/>
+        <field name="search_view_id" ref="view_asset_job_order_search"/>
+        <field name="domain">[('material_to_collect_count', '&gt;', 0)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No approved material is waiting to be collected</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_job_order_material_approval"
+              name="JO Materials to Approve"
+              parent="stock.menu_stock_root"
+              action="action_asset_job_order_material_approval"
+              groups="asset_management.group_asset_storekeeper,asset_management.group_asset_manager"
+              sequence="20"/>
+    <menuitem id="menu_job_order_material_collect"
+              name="JO Materials to Collect"
+              parent="stock.menu_stock_root"
+              action="action_asset_job_order_material_collect"
+              groups="asset_management.group_asset_storekeeper,asset_management.group_asset_manager"
+              sequence="21"/>
 
     <record id="action_asset_job_order" model="ir.actions.act_window">
         <field name="name">Job Orders</field>

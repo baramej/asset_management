@@ -1204,6 +1204,24 @@
                     <span class="badge rounded-pill text-bg-secondary ms-2" t-out="my_request_count"/>
                 </a>
             </div>
+            <t t-set="is_approver" t-value="request.env['helpdesk.ticket'].sudo()._asset_portal_is_approver(request.env.user)"/>
+            <div t-if="is_approver" class="col-lg-6 col-md-6 col-sm-6 col-xs-12 mb-3">
+                <t t-set="approval_count"
+                   t-value="request.env['helpdesk.ticket'].sudo().search_count(request.env['helpdesk.ticket'].sudo()._asset_portal_approvals_domain(request.env.user, 'waiting'))"/>
+                <a href="/my/approvals"
+                   class="o_portal_doc_item o_portal_ticket_tile d-flex align-items-center p-3 rounded shadow-sm text-decoration-none">
+                    <span class="o_portal_doc_icon d-flex align-items-center justify-content-center rounded-circle me-3 flex-shrink-0"
+                          style="width:48px;height:48px;background-color:#fff3cd;">
+                        <i class="fa fa-check-square-o fa-lg" style="color:#714B67;"/>
+                    </span>
+                    <span class="flex-grow-1">
+                        <span class="o_portal_doc_name d-block fw-bold text-dark">Waiting for Your Approval</span>
+                        <small class="text-muted">Service requests you need to approve or deny</small>
+                    </span>
+                    <span t-attf-class="badge rounded-pill ms-2 #{'text-bg-warning' if approval_count else 'text-bg-secondary'}"
+                          t-out="approval_count"/>
+                </a>
+            </div>
         </xpath>
     </template>
 

@@ -82,6 +82,21 @@
               action="action_asset_job_order"
               sequence="50"/>
 
+    <!-- Storekeeper quick views -->
+    <menuitem id="menu_asset_mgmt_materials_to_approve"
+              name="Materials to Approve"
+              parent="menu_asset_mgmt_root"
+              action="action_asset_job_order_material_approval"
+              groups="asset_management.group_asset_storekeeper,asset_management.group_asset_manager"
+              sequence="51"/>
+
+    <menuitem id="menu_asset_mgmt_materials_to_collect"
+              name="Materials to Collect"
+              parent="menu_asset_mgmt_root"
+              action="action_asset_job_order_material_collect"
+              groups="asset_management.group_asset_storekeeper,asset_management.group_asset_manager"
+              sequence="52"/>
+
     <!-- RCA (parent) -->
     <menuitem id="menu_asset_rca_root"
               name="RCA"
