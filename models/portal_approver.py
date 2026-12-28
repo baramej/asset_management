@@ -140,6 +140,41 @@ class AssetPortalApprover(models.Model):
         key = self._normalize_dept_code(dept)
         return approvers.filtered(lambda a: self._normalize_dept_code(a.dept_code) == key)
 
+    @api.model
+    def _asset_approvers_for_user(self, user):
+        """Approver lines of this portal user, matched on the employee code.
+
+        Matches the linked employee, the full code (B25728) or the number
+        only (25728) when the line's company code is empty or the same."""
+        employee = user._asset_portal_employee()
+        if not employee:
+            return self.browse()
+        people = employee._asset_portal_twins()
+        full, numbers = set(), set()
+        for emp in people:
+            code = (emp.employee_code or "").strip().upper()
+            if not code:
+                continue
+            full.add(code)
+            number = re.sub(r"^[A-Z]+", "", code)
+            numbers.add((number, code[: len(code) - len(number)]))
+        terms = [("employee_id", "in", people.ids)] + [
+            ("emp_code", "=ilike", c) for c in sorted(full | {n for n, _p in numbers})]
+        domain = ["|"] * (len(terms) - 1) + terms
+        candidates = self.sudo().with_context(active_test=False).search(domain)
+
+        def is_mine(line):
+            if line.employee_id and line.employee_id in people:
+                return True
+            code = (line.emp_code or "").strip().upper()
+            if code in full:
+                return True
+            line_company = (line.company_code or "").strip().upper()
+            return any(code == number and (not line_company or not prefix or line_company == prefix)
+                       for number, prefix in numbers)
+
+        return candidates.filtered(is_mine)
+
     def action_rematch_employees(self):
         """Re-run the EmpCode → employee match (e.g. after an HR sync)."""
         for rec in self:

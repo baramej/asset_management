@@ -272,6 +272,42 @@ class AssetJobOrder(models.Model):
             # Auto-advance state when all materials are approved
             self._sync_material_state()
 
+    material_requested_count = fields.Integer(
+        string="Materials to Approve",
+        compute="_compute_material_store_counts",
+        store=True,
+    )
+    material_to_collect_count = fields.Integer(
+        string="Materials to Collect",
+        compute="_compute_material_store_counts",
+        store=True,
+    )
+
+    @api.depends("material_line_ids.approval_state")
+    def _compute_material_store_counts(self):
+        for rec in self:
+            states = rec.material_line_ids.mapped("approval_state")
+            rec.material_requested_count = states.count("requested")
+            rec.material_to_collect_count = states.count("approved")
+
+    def action_approve_all_materials(self):
+        """Storekeeper: approve every requested material line at once."""
+        self.ensure_one()
+        lines = self.material_line_ids.filtered(lambda l: l.approval_state == "requested")
+        if not lines:
+            raise UserError(_("No material is waiting for approval on this job order."))
+        lines.action_approve()
+        return True
+
+    def action_collect_all_materials(self):
+        """Mark every approved material line as collected."""
+        self.ensure_one()
+        lines = self.material_line_ids.filtered(lambda l: l.approval_state == "approved")
+        if not lines:
+            raise UserError(_("No approved material is waiting to be collected."))
+        lines.action_mark_collected()
+        return True
+
     def _sync_material_state(self):
         """Called whenever a material line approval_state changes.
         Advances job order from request_material → material_approved."""

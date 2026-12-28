@@ -203,6 +203,41 @@ class HelpdeskTicket(models.Model):
         user = self._get_manager_employee().user_id
         return user if user and user.email else False
 
+    # ── Portal: "Waiting for Your Approval" ─────────────────────────────────
+    APPROVAL_FILTERS = {
+        "waiting": [("manager_approval_state", "=", "waiting_manager_approval")],
+        "approved": [("manager_approval_state", "=", "approved")],
+        "denied": [("manager_approval_state", "=", "denied")],
+        "all": [("manager_approval_state", "!=", False)],
+    }
+
+    @api.model
+    def _asset_portal_approvals_domain(self, user, filterby="waiting"):
+        """Requests this portal user has to approve (or has decided):
+        picked them from the Service Request Approvers list (matched on the
+        employee code), or routed to them as the requester's HR manager."""
+        approvers = self.env["asset.portal.approver"]._asset_approvers_for_user(user)
+        employee = user._asset_portal_employee()
+        people = employee._asset_portal_twins() if employee else self.env["hr.employee"]
+        terms = []
+        if approvers:
+            terms.append(("portal_approver_id", "in", approvers.ids))
+        if people:
+            terms.append(("manager_employee_id", "in", people.ids))
+        if not terms:
+            return [("id", "=", 0)]
+        who = ["|"] * (len(terms) - 1) + terms
+        return who + self.APPROVAL_FILTERS.get(filterby, self.APPROVAL_FILTERS["waiting"])
+
+    @api.model
+    def _asset_portal_is_approver(self, user):
+        """Show the approvals tab: listed as an approver, or has requests to decide."""
+        if user._is_public():
+            return False
+        if self.env["asset.portal.approver"]._asset_approvers_for_user(user):
+            return True
+        return bool(self.sudo().search_count(self._asset_portal_approvals_domain(user, "all"), limit=1))
+
     def _approver_display_name(self):
         self.ensure_one()
         return (
@@ -369,6 +404,11 @@ class HelpdeskTicket(models.Model):
     def action_schedule_inspection(self):
         """Opens the schedule task wizard (replaces old inspection wizard)."""
         self.ensure_one()
+        if self.manager_approval_state == "waiting_manager_approval":
+            raise UserError(_("This request is still waiting for manager approval. "
+                              "A task can be scheduled once it is approved."))
+        if self.manager_approval_state == "denied":
+            raise UserError(_("This request was denied by the manager; no task can be scheduled."))
         return {
             "name": _("Schedule Maintenance Task"),
             "type": "ir.actions.act_window",
