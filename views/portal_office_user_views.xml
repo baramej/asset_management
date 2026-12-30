@@ -7,10 +7,7 @@
         <field name="arch" type="xml">
             <list string="Portal User Access" editable="bottom"
                   decoration-warning="not employee_id">
-                <field name="access_type" widget="badge"
-                       decoration-info="access_type == 'dept_secretary'"
-                       decoration-warning="access_type == 'branch_security'"
-                       decoration-success="access_type == 'commercial_maintenance'"/>
+                <field name="access_type"/>
                 <field name="dept_code"/>
                 <field name="dept_name"/>
                 <field name="company_code"/>
