@@ -140,10 +140,9 @@ class PortalProfileController(http.Controller):
                 employee.id, full_code, user.login,
             )
 
-        user.sudo().write({
-            "company_id": company.id,
-            "company_ids": [(4, company.id)],
-        })
+        # Add the company to the Allowed Companies only: never switch the
+        # user's Default Company.
+        user.sudo().write({"company_ids": [(4, company.id)]})
 
         return request.redirect(next_url)
 

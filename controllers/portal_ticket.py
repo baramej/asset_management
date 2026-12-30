@@ -42,16 +42,18 @@ class HelpdeskPortalTicketController(http.Controller):
         return user.company_id
 
     def _full_access(self, employee):
-        """See every location, compound, unit and asset: the employee's
-        portal company has "See All", or the user is an internal asset /
-        helpdesk manager (e.g. Administrator)."""
+        """See every location, compound, unit and asset on every tab: an
+        internal asset / helpdesk manager (e.g. Administrator), or Commercial
+        & Maintenance Staff of a portal company with "See All". A normal
+        employee of a "See All" company keeps their own home / location."""
         user = request.env.user
         if user._is_internal() and (
             user.has_group("asset_management.group_asset_manager")
             or user.has_group("helpdesk.group_helpdesk_manager")
         ):
             return True
-        return bool(self._portal_company(employee).portal_full_access)
+        return bool(self._portal_company(employee).portal_full_access) \
+            and "commercial_maintenance" in self._access_types(employee)
 
     @staticmethod
     def _mode(value):
@@ -68,29 +70,29 @@ class HelpdeskPortalTicketController(http.Controller):
             return set()
         return request.env["asset.portal.office.user"].sudo()._access_types(employee)
 
-    def _is_commercial_maintenance(self, employee):
-        """Commercial & Maintenance Staff (or a full-access user)."""
-        return "commercial_maintenance" in self._access_types(employee) or self._full_access(employee)
+    def _is_internal_manager(self):
+        """Internal asset / helpdesk manager (e.g. Administrator)."""
+        user = request.env.user
+        return user._is_internal() and (
+            user.has_group("asset_management.group_asset_manager")
+            or user.has_group("helpdesk.group_helpdesk_manager"))
 
-    def _secretary_departments(self, employee):
-        """Departments a Department Secretary may raise requests for others
-        in, or None when not limited (delegate, full access, C&M staff)."""
-        if not employee or self._is_delegate() or self._full_access(employee):
-            return None
-        return request.env["asset.portal.office.user"].sudo()._secretary_departments(employee)
+    def _is_commercial_maintenance(self, employee):
+        """Commercial & Maintenance Staff on Portal User Access (or an
+        internal manager). "See All" on the portal company does NOT count."""
+        return "commercial_maintenance" in self._access_types(employee) or self._is_internal_manager()
 
     def _beneficiary_allowed(self, employee, beneficiary):
         """A Department Secretary may only raise requests for colleagues of
         their department(s)."""
-        allowed = self._secretary_departments(employee)
-        if allowed is None:
+        if not employee or self._is_internal_manager():
             return True
-        return bool(beneficiary._asset_portal_hr_department() & allowed)
+        return request.env["asset.portal.office.user"].sudo()._secretary_allows(employee, beneficiary)
 
     def _office_branch_units(self, employee, mode):
         """Branch Security on "For Office": the units of their Branch
         Compounds / Buildings, or None when not limited. Asset locations stay open."""
-        if self._mode(mode) != "office" or not employee or self._full_access(employee):
+        if self._mode(mode) != "office" or not employee or self._is_internal_manager():
             return None
         domain = request.env["asset.portal.office.user"].sudo()._office_branch_unit_domain(employee)
         if domain is None:
@@ -110,33 +112,29 @@ class HelpdeskPortalTicketController(http.Controller):
             return "office"
         return "self"
 
-    def _is_delegate(self):
-        """User ticked "Raise Requests for Others" (Settings > Users)."""
-        return bool(request.env.user.sudo().asset_portal_delegate)
-
     def _wide(self, employee, mode="self"):
-        """Everything visible: full access anywhere, a delegate on the
-        "For Someone Else" tab, or an office user on the "For Office" tab.
+        """Everything visible: full access anywhere, Commercial & Maintenance
+        Staff on "For Someone Else", or an office user on "For Office".
         Their own "For Myself" tab keeps the normal limits."""
         if self._full_access(employee):
             return True
         mode = self._mode(mode)
         if mode == "other":
-            return self._is_delegate() or "commercial_maintenance" in self._access_types(employee)
+            return "commercial_maintenance" in self._access_types(employee)
         if mode == "office":
             return self._can_raise_for_office(employee)
         return False
 
     def _can_raise_for_others(self, employee):
-        """The "For Someone Else" tab: delegates and full-access users, or
-        everyone of a portal company with "Can Raise Requests for Others"."""
+        """The "For Someone Else" tab: only the user categories on Portal User
+        Access (Department Secretary, Commercial & Maintenance Staff), or an
+        internal manager. The old "Raise Requests for Others" tickboxes on the
+        user and on the portal company no longer apply."""
         if not employee:
             return False
-        if self._is_delegate() or self._full_access(employee):
+        if self._is_internal_manager():
             return True
-        if self._access_types(employee) & {"dept_secretary", "commercial_maintenance"}:
-            return True
-        return bool(self._portal_company(employee).allow_on_behalf)
+        return bool(self._access_types(employee) & {"dept_secretary", "commercial_maintenance"})
 
     def _get_scope_company(self, user, employee, beneficiary=None, mode="self"):
         """Company that limits the assets offered, or False for no limit.
