@@ -8,7 +8,8 @@
         <field name="inherit_id" ref="base.view_users_form"/>
         <field name="arch" type="xml">
             <xpath expr="//notebook" position="inside">
-                <page string="Service Portal" name="asset_service_portal">
+                <!-- Replaced by Asset Management > Configuration > Portal User Access -->
+                <page string="Service Portal" name="asset_service_portal" invisible="1">
                     <group>
                         <group>
                             <field name="asset_portal_delegate" widget="boolean_toggle"/>
@@ -33,7 +34,7 @@
         <field name="arch" type="xml">
             <xpath expr="//search" position="inside">
                 <filter name="asset_portal_delegate" string="Can Raise Requests for Others"
-                        domain="[('asset_portal_delegate', '=', True)]"/>
+                        domain="[('asset_portal_delegate', '=', True)]" invisible="1"/>
             </xpath>
         </field>
     </record>
