@@ -286,6 +286,8 @@ class AssetScheduleTaskWizard(models.TransientModel):
 
     def action_confirm(self):
         self.ensure_one()
+        # Whoever schedules the task assigns the team: not limited to it.
+        self = self.with_context(asset_skip_team_check=True)
 
         if self.job_type == "flat" and not self.checklist_template_id:
             raise UserError(_("Please select a Checklist Template for flat inspections."))
