@@ -119,6 +119,17 @@ class AssetPortalApprover(models.Model):
         return code.lstrip("0") or code
 
     @api.model
+    def _asset_requester_dept_code(self, employee):
+        """Department code of a requester: the legacy HR department, else the
+        Dept of their line on Portal User Access (when they have one code)."""
+        dept, _dept_name = employee._asset_legacy_department()
+        if dept:
+            return dept
+        rows = self.env["asset.portal.office.user"].sudo()._office_rows(employee)
+        codes = {self._normalize_dept_code(r.dept_code) for r in rows if r.dept_code}
+        return codes.pop() if len(codes) == 1 else False
+
+    @api.model
     def _portal_selectable(self, employee=None):
         """Approvers offered on the portal: active, with an email to send to.
 
@@ -126,13 +137,13 @@ class AssetPortalApprover(models.Model):
         employee's legacy department code (hr.employee.emp_dept_code, filled
         by the legacy HR sync). Nobody is offered when no approver is set up
         for that department, or when the employee has no department code (the
-        request then follows the standard manager approval). Everyone is
-        offered when the employee's portal company has "See All" (e.g. Al Manar).
+        request then follows the standard manager approval). "See All" on the
+        portal company does not widen this list.
         """
         approvers = self.sudo().search([("approval_email", "!=", False)])
-        if not employee or employee._asset_portal_effective_company().portal_full_access:
+        if not employee:
             return approvers
-        dept, _dept_name = employee._asset_legacy_department()
+        dept = self._asset_requester_dept_code(employee)
         if not dept:
             # Unknown department: never offer the whole list, the request
             # goes to the employee's line manager instead.

@@ -176,12 +176,19 @@ class AssetPortalOfficeUser(models.Model):
         return "commercial_maintenance" in self._access_types(employee)
 
     def _row_departments(self, employee):
-        """Departments one row allows, or None for every department."""
+        """Departments one row allows, or None for every department.
+        A Department Secretary with no Allowed Departments gets the department
+        of the line's Dept code, else their own department."""
         self.ensure_one()
         if self.department_ids:
             return self.department_ids
         if self.access_type == "dept_secretary":
-            return employee._asset_portal_hr_department() if employee else self.env["hr.department"]
+            Department = self.env["hr.department"].sudo()
+            company = employee._asset_portal_effective_company().company_id if employee else False
+            department = Department._asset_find_by_code(self.dept_code, company) if self.dept_code else Department
+            if not department and employee:
+                department = employee._asset_portal_hr_department()
+            return department
         return None
 
     @api.model
@@ -201,17 +208,44 @@ class AssetPortalOfficeUser(models.Model):
         return allowed
 
     @api.model
-    def _secretary_departments(self, employee):
-        """Departments a Department Secretary may raise requests for others
-        in, or None when the employee is not limited that way."""
+    def _secretary_scope(self, employee):
+        """(department codes, hr.department) a Department Secretary may raise
+        requests "For Someone Else" in, or None when not limited that way.
+        Codes are legacy HR department codes: the line's Dept, else the
+        secretary's own legacy department, plus the codes of the Allowed
+        Departments."""
         rows = self._office_rows(employee)
         types = set(rows.mapped("access_type"))
         if "commercial_maintenance" in types or "dept_secretary" not in types:
             return None
-        allowed = self.env["hr.department"]
+        Approver = self.env["asset.portal.approver"]
+        codes = set()
+        departments = self.env["hr.department"]
         for row in rows.filtered(lambda r: r.access_type == "dept_secretary"):
-            allowed |= row._row_departments(employee) or self.env["hr.department"]
-        return allowed
+            if row.department_ids:
+                departments |= row.department_ids
+                codes.update(Approver._normalize_dept_code(c)
+                             for c in row.department_ids.mapped("code") if c)
+            elif row.dept_code:
+                codes.add(Approver._normalize_dept_code(row.dept_code))
+            else:
+                own, _name = employee._asset_legacy_department()
+                if own:
+                    codes.add(Approver._normalize_dept_code(own))
+                departments |= employee._asset_portal_hr_department()
+        return codes, departments
+
+    @api.model
+    def _secretary_allows(self, employee, beneficiary):
+        """May this employee raise a request for ``beneficiary``?"""
+        scope = self._secretary_scope(employee)
+        if scope is None:
+            return True
+        codes, departments = scope
+        code, _name = beneficiary._asset_legacy_department()
+        if code and self.env["asset.portal.approver"]._normalize_dept_code(code) in codes:
+            return True
+        return bool(departments and beneficiary._asset_portal_hr_department() & departments)
 
     @api.model
     def _office_branch_unit_domain(self, employee):

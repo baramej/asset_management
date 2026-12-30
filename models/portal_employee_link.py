@@ -51,8 +51,9 @@ class AssetPortalCompany(models.Model):
     )
     portal_full_access = fields.Boolean(
         string="See All Locations & Assets",
-        help="Employees of this company see every location and asset on the "
-        "service request form, across all companies (e.g. Al Manar).",
+        help="Commercial & Maintenance Staff of this company (Portal User Access) "
+        "see every location and asset on the service request form, across all "
+        "companies (e.g. Al Manar). Other employees keep their own home / location.",
     )
     sequence = fields.Integer(default=10)
     active = fields.Boolean(default=True)
@@ -456,13 +457,17 @@ class HrEmployee(models.Model):
             resolved.get("employee_company_id") or company.id
         )
         existing = self.sudo().browse(resolved.get("employee_id") or [])
-        # The user must belong to the employee's company to be linked to it.
-        user.write({
-            "company_ids": [fields.Command.link(c.id)
-                            for c in company | employee_company | existing.company_id],
-            "company_id": company.id,
-        })
-        if user.partner_id.company_id and user.partner_id.company_id != company:
+        # The user must belong to the employee's company to be linked to it:
+        # add it to the Allowed Companies. The Default Company is only set for
+        # a brand-new portal user (the website picks one at random); an
+        # existing user (e.g. an Al Manar system user) keeps theirs.
+        new_signup = bool(self.env.context.get(SIGNUP_CONTEXT_KEY)) and user.share
+        vals = {"company_ids": [fields.Command.link(c.id)
+                                for c in company | employee_company | existing.company_id]}
+        if new_signup:
+            vals["company_id"] = company.id
+        user.write(vals)
+        if new_signup and user.partner_id.company_id and user.partner_id.company_id != company:
             user.partner_id.company_id = company
 
         Employee = self.sudo()
