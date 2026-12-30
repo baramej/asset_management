@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Job categories only Commercial & Maintenance Staff see on the portal -->
+    <data noupdate="1">
+        <record id="job_cat_housekeeping" model="helpdesk.job.category">
+            <field name="name">Housekeeping (Cleaning)</field>
+            <field name="sequence">100</field>
+            <field name="cm_only" eval="True"/>
+        </record>
+        <record id="job_cat_gardening" model="helpdesk.job.category">
+            <field name="name">Gardening</field>
+            <field name="sequence">110</field>
+            <field name="cm_only" eval="True"/>
+        </record>
+        <record id="job_cat_pest_control" model="helpdesk.job.category">
+            <field name="name">Pest Control Services</field>
+            <field name="sequence">120</field>
+            <field name="cm_only" eval="True"/>
+        </record>
+        <record id="job_cat_manpower_supply" model="helpdesk.job.category">
+            <field name="name">Manpower Supply</field>
+            <field name="sequence">130</field>
+            <field name="cm_only" eval="True"/>
+        </record>
+    </data>
+    <!-- Existing "Shifting & Moving": flagged once, can be unticked later -->
+    <function model="helpdesk.job.category" name="_asset_flag_cm_categories"/>
+</odoo>
