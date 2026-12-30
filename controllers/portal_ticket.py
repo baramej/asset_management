@@ -87,17 +87,18 @@ class HelpdeskPortalTicketController(http.Controller):
             return True
         return bool(beneficiary._asset_portal_hr_department() & allowed)
 
-    def _office_branch_ids(self, employee, mode):
-        """Branch Security on "For Office": allowed location ids, else None."""
+    def _office_branch_units(self, employee, mode):
+        """Branch Security on "For Office": the units of their Branch
+        Compounds / Buildings, or None when not limited. Asset locations stay open."""
         if self._mode(mode) != "office" or not employee or self._full_access(employee):
             return None
-        return request.env["asset.portal.office.user"].sudo()._office_branch_location_ids(employee)
+        domain = request.env["asset.portal.office.user"].sudo()._office_branch_unit_domain(employee)
+        if domain is None:
+            return None
+        return request.env["property.details"].sudo().search(domain)
 
     def _location_ids_for(self, user, employee, beneficiary, mode):
         """Location ids offered on this tab, or None for every location."""
-        branch = self._office_branch_ids(employee, mode)
-        if branch is not None:
-            return branch
         return self._allowed_location_ids(self._get_scope_company(user, employee, beneficiary, mode))
 
     def _effective_mode(self, employee, value):
@@ -194,6 +195,9 @@ class HelpdeskPortalTicketController(http.Controller):
         any status. Everyone else: only the unit(s) they occupy or rent, plus
         those of the colleague they raise a request for - possibly none.
         """
+        branch_units = self._office_branch_units(employee, mode)
+        if branch_units is not None:
+            return branch_units
         if self._wide(employee, mode):
             return None
         units = request.env["property.details"].sudo()
@@ -426,8 +430,6 @@ class HelpdeskPortalTicketController(http.Controller):
                      if show_asset_section else request.env["asset.location"])
         assets = (self._get_assets_for_user(scope_company.id if scope_company else None)
                   if show_asset_section else request.env["account.asset"])
-        if self._office_branch_ids(employee, mode) is not None:
-            assets = assets.filtered(lambda a: a.location_id.id in allowed_location_ids)
         asset_location_paths = {
             a.id: ",".join(str(i) for i in self._location_chain(a.location_id, locations).ids)
             for a in assets
@@ -620,9 +622,6 @@ class HelpdeskPortalTicketController(http.Controller):
             allowed_locations = self._location_ids_for(user, employee, beneficiary or None, mode)
             top_location, leaf_location = self._posted_locations(post, allowed_locations)
             asset = self._posted_asset(post, asset_scope)
-            if asset and allowed_locations is not None and self._office_branch_ids(employee, mode) is not None \
-                    and asset.location_id.id not in allowed_locations:
-                asset = request.env["account.asset"]
             if post.get("asset_id") and not asset:
                 errors["asset_id"] = True
                 error_message.append(_("The selected equipment is not available to you."))
@@ -851,8 +850,6 @@ class HelpdeskPortalTicketController(http.Controller):
         if leaf_id:
             domain.append(("location_id", "child_of", int(leaf_id)))
         allowed = self._location_ids_for(user, employee, beneficiary, mode)
-        if self._office_branch_ids(employee, mode) is not None:
-            domain.append(("location_id", "in", list(allowed)))
         assets = request.env["account.asset"].sudo().search(domain, order="name asc")
         return self._assets_payload(assets, self._top_locations(allowed))
 
