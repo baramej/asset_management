@@ -5,8 +5,12 @@
         <field name="name">asset.portal.office.user.list</field>
         <field name="model">asset.portal.office.user</field>
         <field name="arch" type="xml">
-            <list string="Office Request Users" editable="bottom"
+            <list string="Portal User Access" editable="bottom"
                   decoration-warning="not employee_id">
+                <field name="access_type" widget="badge"
+                       decoration-info="access_type == 'dept_secretary'"
+                       decoration-warning="access_type == 'branch_security'"
+                       decoration-success="access_type == 'commercial_maintenance'"/>
                 <field name="dept_code"/>
                 <field name="dept_name"/>
                 <field name="company_code"/>
@@ -15,6 +19,9 @@
                 <field name="name"/>
                 <field name="department_ids" widget="many2many_tags" optional="show"
                        placeholder="All departments" options="{'no_create': True}"/>
+                <field name="branch_location_ids" widget="many2many_tags" optional="show"
+                       placeholder="All locations" options="{'no_create': True}"
+                       invisible="access_type != 'branch_security'"/>
                 <field name="employee_id" optional="show"/>
                 <field name="user_id" optional="show"/>
                 <field name="active" column_invisible="True"/>
@@ -26,17 +33,36 @@
         <field name="name">asset.portal.office.user.form</field>
         <field name="model">asset.portal.office.user</field>
         <field name="arch" type="xml">
-            <form string="Office Request User">
+            <form string="Portal User Access">
                 <header>
                     <button name="action_rematch_employees" type="object"
                             string="Re-match Employee" class="btn-secondary"/>
                 </header>
                 <sheet>
                     <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <label for="access_type"/>
+                        <h2><field name="access_type" widget="radio" options="{'horizontal': true}"/></h2>
+                    </div>
                     <div class="alert alert-info" role="alert">
-                        On the portal this employee gets a <b>For Office</b> tab, where they can pick
-                        every location, compound, unit and asset. Their <b>For Myself</b> tab keeps the
-                        normal limits.
+                        <div invisible="access_type != 'dept_secretary'">
+                            <b>Department Secretary:</b> raises requests <b>For Someone Else</b> for
+                            colleagues of their department, and <b>For Office</b> for their department
+                            (the Allowed Departments below, or their own department when empty).
+                        </div>
+                        <div invisible="access_type != 'branch_security'">
+                            <b>Branch Security:</b> raises <b>For Office</b> requests for any department
+                            (or the Allowed Departments below) at the <b>Branch Locations</b> below.
+                        </div>
+                        <div invisible="access_type != 'commercial_maintenance'">
+                            <b>Commercial &amp; Maintenance Staff:</b> raises requests for any employee
+                            or department, at every location, and also sees the job categories marked
+                            <i>Commercial &amp; Maintenance only</i>.
+                        </div>
+                        <div class="mt-1 small">
+                            Employees not in this list are normal users: they raise requests
+                            <b>For Myself</b> only (their own home / location).
+                        </div>
                     </div>
                     <div class="alert alert-warning" role="alert" invisible="employee_id">
                         No employee matched this EmpCode yet. It is still recognised by its code when
@@ -57,12 +83,20 @@
                             <field name="active" invisible="1"/>
                         </group>
                     </group>
-                    <group string="For Office: Allowed Departments">
+                    <group string="Allowed Departments">
                         <field name="department_ids" widget="many2many_tags" nolabel="1" colspan="2"
-                               placeholder="Empty = all departments" options="{'no_create': True}"/>
+                               placeholder="Empty = all departments (Department Secretary: own department)"
+                               options="{'no_create': True}"/>
                         <div class="text-muted small" colspan="2">
-                            Only these departments are offered on the portal's For Office tab.
-                            Leave empty to allow every department.
+                            Departments offered on the For Office tab (and, for a Department Secretary,
+                            the departments whose staff they may raise requests for).
+                        </div>
+                    </group>
+                    <group string="Branch Locations" invisible="access_type != 'branch_security'">
+                        <field name="branch_location_ids" widget="many2many_tags" nolabel="1" colspan="2"
+                               placeholder="Empty = every location" options="{'no_create': True}"/>
+                        <div class="text-muted small" colspan="2">
+                            Locations (and everything under them) this user may pick on the For Office tab.
                         </div>
                     </group>
                 </sheet>
@@ -80,6 +114,13 @@
                 <field name="dept_name" string="Department"
                        filter_domain="['|', ('dept_name', 'ilike', self), ('dept_code', 'ilike', self)]"/>
                 <field name="company_code"/>
+                <filter string="Department Secretary" name="type_secretary"
+                        domain="[('access_type', '=', 'dept_secretary')]"/>
+                <filter string="Branch Security" name="type_security"
+                        domain="[('access_type', '=', 'branch_security')]"/>
+                <filter string="Commercial &amp; Maintenance" name="type_cm"
+                        domain="[('access_type', '=', 'commercial_maintenance')]"/>
+                <separator/>
                 <filter string="No Employee Match" name="no_employee" domain="[('employee_id', '=', False)]"/>
                 <filter string="No Portal User" name="no_user" domain="[('user_id', '=', False)]"/>
                 <filter string="All Departments" name="all_departments" domain="[('department_ids', '=', False)]"/>
@@ -87,6 +128,7 @@
                 <separator/>
                 <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
                 <group>
+                    <filter string="User Category" name="group_access_type" context="{'group_by': 'access_type'}"/>
                     <filter string="Department" name="group_dept" context="{'group_by': 'dept_name'}"/>
                     <filter string="Company" name="group_company" context="{'group_by': 'company_code'}"/>
                 </group>
@@ -95,21 +137,71 @@
     </record>
 
     <record id="action_asset_portal_office_user" model="ir.actions.act_window">
-        <field name="name">Office Request Users</field>
+        <field name="name">Portal User Access</field>
         <field name="res_model">asset.portal.office.user</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="asset_portal_office_user_view_search"/>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Add the employees who may raise requests "For Office"</p>
-            <p>They get a <b>For Office</b> tab on the portal with every location, property and asset.
+            <p class="o_view_nocontent_smiling_face">Set which employees may raise requests for others or for an office</p>
+            <p>Pick a <b>User Category</b> for each one: Department Secretary, Branch Security or
+                Commercial &amp; Maintenance Staff. Everyone else is a normal user (own requests only).
                 Use <b>Import records</b> with the same columns as the approver sheet
-                (Dept, Dept Name, Company, EmpCode, EGNAME, Name).</p>
+                (Dept, Dept Name, Company, EmpCode, EGNAME, Name) plus User Category.</p>
         </field>
     </record>
 
     <menuitem id="menu_asset_portal_office_user"
-              name="Office Request Users"
+              name="Portal User Access"
               parent="menu_asset_mgmt_config"
               action="action_asset_portal_office_user"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager"
               sequence="96"/>
+
+    <!-- ── Job Categories (portal) ─────────────────────────────────────── -->
+    <record id="helpdesk_job_category_view_list" model="ir.ui.view">
+        <field name="name">helpdesk.job.category.list</field>
+        <field name="model">helpdesk.job.category</field>
+        <field name="arch" type="xml">
+            <list string="Job Categories" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="description" optional="show"/>
+                <field name="cm_only" widget="boolean_toggle"/>
+                <field name="active" widget="boolean_toggle" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="helpdesk_job_category_view_search" model="ir.ui.view">
+        <field name="name">helpdesk.job.category.search</field>
+        <field name="model">helpdesk.job.category</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <filter string="Commercial &amp; Maintenance only" name="cm_only" domain="[('cm_only', '=', True)]"/>
+                <filter string="All Users" name="all_users" domain="[('cm_only', '=', False)]"/>
+                <separator/>
+                <filter string="Archived" name="inactive" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_helpdesk_job_category" model="ir.actions.act_window">
+        <field name="name">Job Categories</field>
+        <field name="res_model">helpdesk.job.category</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="helpdesk_job_category_view_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add the job categories offered on the portal</p>
+            <p>Tick <b>Commercial &amp; Maintenance only</b> for categories only Commercial &amp;
+                Maintenance Staff may pick (Housekeeping, Gardening, Pest Control, Shifting, Manpower Supply).</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_helpdesk_job_category"
+              name="Job Categories"
+              parent="menu_asset_mgmt_config"
+              action="action_helpdesk_job_category"
+              groups="asset_management.group_asset_manager,asset_management.group_asset_ticket_manager"
+              sequence="97"/>
 </odoo>

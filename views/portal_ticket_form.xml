@@ -1284,6 +1284,11 @@
                                 </td>
                                 <td>
                                     <span class="badge text-bg-light border" t-out="ticket.stage_id.name"/>
+                                    <t t-set="os_status" t-value="ticket._asset_portal_outsource_status()"/>
+                                    <span t-if="os_status" class="badge text-bg-warning d-block mt-1 text-wrap text-start"
+                                          style="max-width:220px">
+                                        <i class="fa fa-truck me-1"/><t t-out="os_status"/>
+                                    </span>
                                     <t t-set="upd" t-value="last_updates.get(ticket.id) or {}"/>
                                     <small t-if="upd.get('text')" class="d-block text-muted mt-1" style="max-width:280px;white-space:normal">
                                         <i class="fa fa-comment-o me-1"/>
@@ -1313,6 +1318,14 @@
                         <span class="badge text-bg-light" t-out="ticket.stage_id.name"/>
                     </div>
                     <div class="card-body p-4">
+                        <t t-set="os_status" t-value="ticket._asset_portal_outsource_status()"/>
+                        <div t-if="os_status" class="alert alert-warning d-flex align-items-start">
+                            <i class="fa fa-truck me-2 mt-1"/>
+                            <div>
+                                <strong>Outsourced job: <t t-out="os_status"/></strong>
+                                <div class="small">This work is being handled by an external vendor.</div>
+                            </div>
+                        </div>
                         <div t-if="ticket.portal_status_reason"
                              t-attf-class="alert #{'alert-danger' if ticket.manager_approval_state == 'denied' or ticket.stage_id.fold else 'alert-info'} d-flex align-items-start">
                             <i class="fa fa-info-circle me-2 mt-1"/>

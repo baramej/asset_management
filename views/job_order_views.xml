@@ -34,11 +34,18 @@
                             class="btn-warning"
                             invisible="state not in ('draft', 'material_approved', 'in_progress') or not is_outsourced"/>
 
+                    <button name="action_outsource_next_stage"
+                            string="Next Outsource Step"
+                            type="object"
+                            icon="fa-forward"
+                            class="btn-warning"
+                            invisible="state != 'waiting_outsource' or outsource_stage == 'execution'"/>
+
                     <button name="action_complete_outsource"
                             string="Complete Outsourced Job"
                             type="object"
                             class="btn-success"
-                            invisible="state != 'waiting_outsource'"/>
+                            invisible="state != 'waiting_outsource' or (outsource_stage and outsource_stage != 'execution')"/>
 
 
                     <button name="action_approve"
@@ -183,6 +190,12 @@
                                    options="{'no_create': True}"/>
                             <field name="outsource_reference"
                                    invisible="not is_outsourced"/>
+                            <field name="outsource_stage"
+                                   widget="badge"
+                                   decoration-warning="outsource_stage != 'execution'"
+                                   decoration-info="outsource_stage == 'execution'"
+                                   invisible="not is_outsourced or not outsource_stage"
+                                   readonly="1"/>
                             <field name="customer_approval"
                                    widget="boolean_toggle"
                                    string="Customer Approval Required"/>
@@ -443,6 +456,11 @@
 
                         <page string="Outsource" name="outsource"
                               invisible="not is_outsourced">
+                            <div class="mb-3" invisible="state != 'waiting_outsource'">
+                                <label for="outsource_stage" class="fw-bold me-2"/>
+                                <field name="outsource_stage" widget="statusbar"
+                                       options="{'clickable': '1'}"/>
+                            </div>
                             <group string="Outsource Details">
                                 <field name="outsource_vendor_id"
                                        options="{'no_create': True}"/>
@@ -585,6 +603,8 @@
                 <field name="findings_completion_rate"
                        string="Completion %"
                        optional="show"/>
+                <field name="outsource_stage" widget="badge" optional="show"
+                       invisible="state != 'waiting_outsource'"/>
                 <field name="invoice_id"
                        string="Invoice"
                        optional="show"/>
@@ -675,6 +695,14 @@
                         domain="[('is_outsourced','=',True)]"/>
                 <filter string="Waiting Outsource" name="flt_waiting_outsource"
                         domain="[('state','=','waiting_outsource')]"/>
+                <filter string="Awaiting Quotation from P&amp;C" name="flt_os_quotation"
+                        domain="[('state','=','waiting_outsource'), ('outsource_stage','=','quotation')]"/>
+                <filter string="Awaiting Audit Approval" name="flt_os_audit"
+                        domain="[('state','=','waiting_outsource'), ('outsource_stage','=','audit')]"/>
+                <filter string="Awaiting LPO" name="flt_os_lpo"
+                        domain="[('state','=','waiting_outsource'), ('outsource_stage','=','lpo')]"/>
+                <filter string="Awaiting Vendor Execution" name="flt_os_execution"
+                        domain="[('state','=','waiting_outsource'), ('outsource_stage','=','execution')]"/>
 
                 <separator/>
 
