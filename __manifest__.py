@@ -55,6 +55,7 @@
         "wizard/mis_report_wizard_views.xml",
         "views/flat_checklist_views.xml",
         'data/helpdesk_job_categories.xml',
+        'data/helpdesk_job_categories_cm.xml',
         'views/portal_ticket_form.xml',
         'views/asset_portal_company_views.xml',
         'views/portal_approver_views.xml',
