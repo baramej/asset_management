@@ -5,8 +5,9 @@
 Categories (an employee not in this list is a normal user: own home only):
   * Department Secretary  - "For Someone Else" limited to colleagues of their
     department(s), and "For Office" for their department(s).
-  * Branch Security       - "For Office" for any department, at the branch
-    locations set on the line (empty = every location).
+  * Branch Security       - "For Office" for any department, for the units of
+    the Branch Compounds / Buildings on the line (none set = every unit).
+    Asset locations are not limited.
   * Commercial & Maintenance Staff - "For Someone Else" for any employee and
     "For Office" for any department, everywhere; also the only users who see
     job categories flagged "Commercial & Maintenance only".
@@ -78,18 +79,27 @@ class AssetPortalOfficeUser(models.Model):
         index=True,
         help="Department Secretary: requests for colleagues of their department and "
              "office requests for their department.\n"
-             "Branch Security: office requests for any department at the branch locations.\n"
+             "Branch Security: office requests for any department, for the units of the branch compounds / buildings.\n"
              "Commercial & Maintenance Staff: requests for any employee or department, "
              "including the Commercial & Maintenance job categories.",
     )
-    branch_location_ids = fields.Many2many(
-        "asset.location",
-        "asset_portal_office_user_branch_rel",
+    branch_compound_ids = fields.Many2many(
+        "property.project",
+        "asset_portal_office_user_compound_rel",
         "office_user_id",
-        "location_id",
-        string="Branch Locations",
-        help="Branch Security: the locations (and everything under them) offered on "
-             "the For Office tab. Empty = every location.",
+        "project_id",
+        string="Branch Compounds",
+        help="Branch Security: every building and unit of these compounds is offered "
+             "on the For Office tab.",
+    )
+    branch_building_ids = fields.Many2many(
+        "property.sub.project",
+        "asset_portal_office_user_building_rel",
+        "office_user_id",
+        "sub_project_id",
+        string="Branch Buildings",
+        help="Branch Security: every unit of these buildings is offered on the For "
+             "Office tab (also outside the Branch Compounds).",
     )
     active = fields.Boolean(default=True)
 
@@ -211,16 +221,17 @@ class AssetPortalOfficeUser(models.Model):
         return allowed
 
     @api.model
-    def _office_branch_location_ids(self, employee):
-        """Location ids a Branch Security user may pick on "For Office"
-        (branch locations with everything under them and their parents),
-        or None for every location."""
+    def _office_branch_unit_domain(self, employee):
+        """Units a Branch Security user may pick on "For Office": every unit of
+        their Branch Compounds and Branch Buildings. None = not limited (any
+        other category, or a Branch Security line without compound/building)."""
         rows = self._office_rows(employee)
-        if not rows or any(r.access_type != "branch_security" or not r.branch_location_ids for r in rows):
+        if not rows or any(
+                r.access_type != "branch_security"
+                or not (r.branch_compound_ids or r.branch_building_ids) for r in rows):
             return None
-        Location = self.env["asset.location"].sudo()
-        branches = rows.mapped("branch_location_ids")
-        ids = set(Location.search([("id", "child_of", branches.ids)]).ids)
-        for loc in branches:
-            ids.update(int(x) for x in (loc.parent_path or "").split("/") if x)
-        return ids
+        compounds = rows.mapped("branch_compound_ids")
+        buildings = rows.mapped("branch_building_ids")
+        return ["|",
+                ("property_project_id", "in", compounds.ids),
+                ("subproject_id", "in", buildings.ids)]
