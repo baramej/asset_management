@@ -5,8 +5,9 @@
 Categories (an employee not in this list is a normal user: own home only):
   * Department Secretary  - "For Someone Else" limited to colleagues of their
     department(s), and "For Office" for their department(s).
-  * Branch Security       - "For Office" for any department, for the units of
-    the Branch Compounds / Buildings on the line (none set = every unit).
+  * Branch Security       - "For Office" for any department, for the compounds
+    (buildings, units) whose City is one of the Branch Locations on the line
+    (none set = every compound).
     Asset locations are not limited.
   * Commercial & Maintenance Staff - "For Someone Else" for any employee and
     "For Office" for any department, everywhere; also the only users who see
@@ -79,27 +80,19 @@ class AssetPortalOfficeUser(models.Model):
         index=True,
         help="Department Secretary: requests for colleagues of their department and "
              "office requests for their department.\n"
-             "Branch Security: office requests for any department, for the units of the branch compounds / buildings.\n"
+             "Branch Security: office requests for any department, for the compounds in the branch locations (compound city).\n"
              "Commercial & Maintenance Staff: requests for any employee or department, "
              "including the Commercial & Maintenance job categories.",
     )
-    branch_compound_ids = fields.Many2many(
-        "property.project",
-        "asset_portal_office_user_compound_rel",
+    branch_city_ids = fields.Many2many(
+        "property.res.city",
+        "asset_portal_office_user_city_rel",
         "office_user_id",
-        "project_id",
-        string="Branch Compounds",
-        help="Branch Security: every building and unit of these compounds is offered "
-             "on the For Office tab.",
-    )
-    branch_building_ids = fields.Many2many(
-        "property.sub.project",
-        "asset_portal_office_user_building_rel",
-        "office_user_id",
-        "sub_project_id",
-        string="Branch Buildings",
-        help="Branch Security: every unit of these buildings is offered on the For "
-             "Office tab (also outside the Branch Compounds).",
+        "city_id",
+        string="Branch Locations",
+        help="Branch Security: every compound whose address City is one of these "
+             "(with all its buildings and units) is offered on the For Office tab. "
+             "Empty = every compound.",
     )
     active = fields.Boolean(default=True)
 
@@ -223,15 +216,10 @@ class AssetPortalOfficeUser(models.Model):
     @api.model
     def _office_branch_unit_domain(self, employee):
         """Units a Branch Security user may pick on "For Office": every unit of
-        their Branch Compounds and Branch Buildings. None = not limited (any
-        other category, or a Branch Security line without compound/building)."""
+        the compounds whose City is one of their Branch Locations. None = not
+        limited (any other category, or a Branch Security line without
+        Branch Locations)."""
         rows = self._office_rows(employee)
-        if not rows or any(
-                r.access_type != "branch_security"
-                or not (r.branch_compound_ids or r.branch_building_ids) for r in rows):
+        if not rows or any(r.access_type != "branch_security" or not r.branch_city_ids for r in rows):
             return None
-        compounds = rows.mapped("branch_compound_ids")
-        buildings = rows.mapped("branch_building_ids")
-        return ["|",
-                ("property_project_id", "in", compounds.ids),
-                ("subproject_id", "in", buildings.ids)]
+        return [("property_project_id.city_id", "in", rows.mapped("branch_city_ids").ids)]
