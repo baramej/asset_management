@@ -16,8 +16,11 @@
                 <field name="name"/>
                 <field name="department_ids" widget="many2many_tags" optional="show"
                        placeholder="All departments" options="{'no_create': True}"/>
-                <field name="branch_location_ids" widget="many2many_tags" optional="show"
-                       placeholder="All locations" options="{'no_create': True}"
+                <field name="branch_compound_ids" widget="many2many_tags" optional="show"
+                       placeholder="All compounds" options="{'no_create': True}"
+                       invisible="access_type != 'branch_security'"/>
+                <field name="branch_building_ids" widget="many2many_tags" optional="show"
+                       placeholder="All buildings" options="{'no_create': True}"
                        invisible="access_type != 'branch_security'"/>
                 <field name="employee_id" optional="show"/>
                 <field name="user_id" optional="show"/>
@@ -49,7 +52,8 @@
                         </div>
                         <div invisible="access_type != 'branch_security'">
                             <b>Branch Security:</b> raises <b>For Office</b> requests for any department
-                            (or the Allowed Departments below) at the <b>Branch Locations</b> below.
+                            (or the Allowed Departments below), for the units of the <b>Branch Compounds</b>
+                            and <b>Branch Buildings</b> below. Asset locations are not limited.
                         </div>
                         <div invisible="access_type != 'commercial_maintenance'">
                             <b>Commercial &amp; Maintenance Staff:</b> raises requests for any employee
@@ -89,11 +93,16 @@
                             the departments whose staff they may raise requests for).
                         </div>
                     </group>
-                    <group string="Branch Locations" invisible="access_type != 'branch_security'">
-                        <field name="branch_location_ids" widget="many2many_tags" nolabel="1" colspan="2"
-                               placeholder="Empty = every location" options="{'no_create': True}"/>
+                    <group string="Branch (Property)" invisible="access_type != 'branch_security'">
+                        <field name="branch_compound_ids" widget="many2many_tags"
+                               placeholder="Every building and unit of these compounds"
+                               options="{'no_create': True}"/>
+                        <field name="branch_building_ids" widget="many2many_tags"
+                               placeholder="Every unit of these buildings"
+                               options="{'no_create': True}"/>
                         <div class="text-muted small" colspan="2">
-                            Locations (and everything under them) this user may pick on the For Office tab.
+                            On the For Office tab this user picks a unit only within these compounds /
+                            buildings. Leave both empty for every compound. Asset locations are not limited.
                         </div>
                     </group>
                 </sheet>
