@@ -27,3 +27,4 @@ from . import portal_property_scope
 from . import portal_office_user
 from . import portal_department_billing
 from . import portal_enhancements
+from . import team_access

@@ -2,6 +2,14 @@ from datetime import timedelta
 
 from odoo import models, fields, api, _
 from odoo.exceptions import UserError
+
+# Steps of an outsourced job (state "waiting_outsource"), in order.
+OUTSOURCE_STAGES = [
+    ("quotation", "Awaiting Quotation from P&C"),
+    ("audit", "Awaiting Audit Approval"),
+    ("lpo", "Awaiting LPO"),
+    ("execution", "Awaiting Job Execution by Vendor"),
+]
 import logging
 import uuid  # ← add this
 
@@ -159,6 +167,14 @@ class AssetJobOrder(models.Model):
     outsource_notes = fields.Text(
         string="Outsource Notes",
         help="Any notes about the outsourced work.",
+    )
+    outsource_stage = fields.Selection(
+        OUTSOURCE_STAGES,
+        string="Outsource Status",
+        tracking=True,
+        copy=False,
+        help="Progress of an outsourced job while it is Waiting Outsource. "
+             "Also shown to the requester on the portal.",
     )
 
     def action_view_maintenance_task(self):
@@ -342,6 +358,7 @@ class AssetJobOrder(models.Model):
         if self.is_outsourced:
             self.write({
                 "state": "waiting_outsource",
+                "outsource_stage": self.outsource_stage or "quotation",
                 "start_datetime": fields.Datetime.now(),
             })
             self.message_post(
@@ -373,7 +390,8 @@ class AssetJobOrder(models.Model):
         self.ensure_one()
         if not self.is_outsourced:
             raise UserError(_("This job order is not marked as outsourced."))
-        self.write({"state": "waiting_outsource"})
+        self.write({"state": "waiting_outsource",
+                    "outsource_stage": self.outsource_stage or "quotation"})
         self.message_post(
             body=_(
                 "Job Order is now <b>Waiting for Outsource Completion</b>. "
@@ -381,8 +399,26 @@ class AssetJobOrder(models.Model):
             ) % self.env.user.name
         )
 
+    def action_outsource_next_stage(self):
+        """Move an outsourced job to its next step (P&C quotation -> audit
+        approval -> LPO -> vendor execution)."""
+        self.ensure_one()
+        if self.state != "waiting_outsource":
+            raise UserError(_("The job order is not waiting for outsource."))
+        keys = [key for key, _label in OUTSOURCE_STAGES]
+        current = keys.index(self.outsource_stage) if self.outsource_stage in keys else -1
+        if current >= len(keys) - 1:
+            raise UserError(_("The vendor is already executing the job: complete the outsourced job."))
+        self.outsource_stage = keys[current + 1]
+        return True
+
     def action_complete_outsource(self):
         self.ensure_one()
+        if self.outsource_stage and self.outsource_stage != "execution":
+            raise UserError(_(
+                "The outsourced job is still at '%s'. Move it to "
+                "'Awaiting Job Execution by Vendor' before completing it.",
+                dict(OUTSOURCE_STAGES).get(self.outsource_stage)))
         if not self.outsource_attachment_ids:
             raise UserError(_(
                 "Please attach the vendor's job order or completion document "

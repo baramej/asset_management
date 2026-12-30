@@ -1,5 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Employees allowed to raise portal service requests "For Office".
+"""Portal User Access: which employees may raise requests for others or
+"For Office", and how far that goes (Asset Management > Configuration).
+
+Categories (an employee not in this list is a normal user: own home only):
+  * Department Secretary  - "For Someone Else" limited to colleagues of their
+    department(s), and "For Office" for their department(s).
+  * Branch Security       - "For Office" for any department, at the branch
+    locations set on the line (empty = every location).
+  * Commercial & Maintenance Staff - "For Someone Else" for any employee and
+    "For Office" for any department, everywhere; also the only users who see
+    job categories flagged "Commercial & Maintenance only".
 
 Same layout as the Service Request Approvers list, so the same sheet format
 can be imported:
@@ -19,9 +29,16 @@ def _number(code):
     return re.sub(r"^[A-Z]+", "", (code or "").strip().upper())
 
 
+ACCESS_TYPES = [
+    ("dept_secretary", "Department Secretary"),
+    ("branch_security", "Branch Security"),
+    ("commercial_maintenance", "Commercial & Maintenance Staff"),
+]
+
+
 class AssetPortalOfficeUser(models.Model):
     _name = "asset.portal.office.user"
-    _description = "Office Request User"
+    _description = "Portal User Access"
     _order = "dept_name, name"
     _rec_names_search = ["name", "eg_name", "emp_code", "dept_code", "dept_name", "company_code"]
 
@@ -52,6 +69,27 @@ class AssetPortalOfficeUser(models.Model):
         string="Allowed Departments",
         help="Departments this user may pick on the portal's 'For Office' tab. "
              "Leave empty to allow every department.",
+    )
+    access_type = fields.Selection(
+        ACCESS_TYPES,
+        string="User Category",
+        required=True,
+        default="branch_security",
+        index=True,
+        help="Department Secretary: requests for colleagues of their department and "
+             "office requests for their department.\n"
+             "Branch Security: office requests for any department at the branch locations.\n"
+             "Commercial & Maintenance Staff: requests for any employee or department, "
+             "including the Commercial & Maintenance job categories.",
+    )
+    branch_location_ids = fields.Many2many(
+        "asset.location",
+        "asset_portal_office_user_branch_rel",
+        "office_user_id",
+        "location_id",
+        string="Branch Locations",
+        help="Branch Security: the locations (and everything under them) offered on "
+             "the For Office tab. Empty = every location.",
     )
     active = fields.Boolean(default=True)
 
@@ -126,10 +164,63 @@ class AssetPortalOfficeUser(models.Model):
         return bool(self._office_rows(employee))
 
     @api.model
+    def _access_types(self, employee):
+        """Set of user categories of this employee (empty = normal user)."""
+        return set(self._office_rows(employee).mapped("access_type"))
+
+    @api.model
+    def _is_commercial_maintenance(self, employee):
+        return "commercial_maintenance" in self._access_types(employee)
+
+    def _row_departments(self, employee):
+        """Departments one row allows, or None for every department."""
+        self.ensure_one()
+        if self.department_ids:
+            return self.department_ids
+        if self.access_type == "dept_secretary":
+            return employee._asset_portal_hr_department() if employee else self.env["hr.department"]
+        return None
+
+    @api.model
     def _office_allowed_departments(self, employee):
         """hr.department this employee may pick on "For Office", or None for
-        every department (a listed row with no Allowed Departments)."""
+        every department. A Department Secretary with no Allowed Departments
+        gets their own department."""
         rows = self._office_rows(employee)
-        if not rows or any(not r.department_ids for r in rows):
+        if not rows:
             return None
-        return rows.mapped("department_ids")
+        allowed = self.env["hr.department"]
+        for row in rows:
+            depts = row._row_departments(employee)
+            if depts is None:
+                return None
+            allowed |= depts
+        return allowed
+
+    @api.model
+    def _secretary_departments(self, employee):
+        """Departments a Department Secretary may raise requests for others
+        in, or None when the employee is not limited that way."""
+        rows = self._office_rows(employee)
+        types = set(rows.mapped("access_type"))
+        if "commercial_maintenance" in types or "dept_secretary" not in types:
+            return None
+        allowed = self.env["hr.department"]
+        for row in rows.filtered(lambda r: r.access_type == "dept_secretary"):
+            allowed |= row._row_departments(employee) or self.env["hr.department"]
+        return allowed
+
+    @api.model
+    def _office_branch_location_ids(self, employee):
+        """Location ids a Branch Security user may pick on "For Office"
+        (branch locations with everything under them and their parents),
+        or None for every location."""
+        rows = self._office_rows(employee)
+        if not rows or any(r.access_type != "branch_security" or not r.branch_location_ids for r in rows):
+            return None
+        Location = self.env["asset.location"].sudo()
+        branches = rows.mapped("branch_location_ids")
+        ids = set(Location.search([("id", "child_of", branches.ids)]).ids)
+        for loc in branches:
+            ids.update(int(x) for x in (loc.parent_path or "").split("/") if x)
+        return ids

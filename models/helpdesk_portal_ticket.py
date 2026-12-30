@@ -10,6 +10,32 @@ class HelpdeskJobCategory(models.Model):
     sequence = fields.Integer(default=10)
     active = fields.Boolean(default=True)
     description = fields.Char()
+    cm_only = fields.Boolean(
+        string="Commercial & Maintenance only",
+        help="Only Commercial & Maintenance Staff (Portal User Access) see this "
+             "category on the portal, e.g. Housekeeping, Gardening, Pest Control, "
+             "Shifting, Manpower Supply.",
+    )
+
+    @api.model
+    def _asset_portal_domain(self, commercial_maintenance=False):
+        """Categories offered on the portal to this kind of user."""
+        domain = [("active", "=", True)]
+        if not commercial_maintenance:
+            domain.append(("cm_only", "=", False))
+        return domain
+
+    @api.model
+    def _asset_flag_cm_categories(self):
+        """Once, on upgrade: flag the existing Shifting category as
+        Commercial & Maintenance only (can be changed afterwards)."""
+        params = self.env["ir.config_parameter"].sudo()
+        if params.get_param("asset_management.cm_categories_flagged"):
+            return
+        shifting = self.env.ref("asset_management.job_cat_shifting", raise_if_not_found=False)
+        if shifting:
+            shifting.cm_only = True
+        params.set_param("asset_management.cm_categories_flagged", "1")
 
 
 class HelpdeskPortalTicketLine(models.Model):

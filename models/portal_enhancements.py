@@ -255,6 +255,16 @@ class HelpdeskTicketPortalUpdates(models.Model):
              "the status: why the request was cancelled, put on hold, accepted ...",
     )
 
+    def _asset_portal_outsource_status(self):
+        """Outsourced job step shown to the requester on the portal
+        (Awaiting Quotation from P&C, Awaiting Audit Approval ...)."""
+        self.ensure_one()
+        job = self.sudo().maintenance_task_id.job_order_id
+        if not job or job.state != "waiting_outsource" or not job.outsource_stage:
+            return ""
+        selection = job._fields["outsource_stage"]._description_selection(self.env)
+        return dict(selection).get(job.outsource_stage, "")
+
     def action_manager_deny(self, reason=""):
         res = super().action_manager_deny(reason=reason)
         if reason:
